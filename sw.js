@@ -2,7 +2,7 @@
 // falling back to the saved copy when there's no signal.
 // The beta copy lives on the same site, so each keeps to its own caches (by name prefix) and never clears the other's.
 const PREFIX = self.registration.scope.indexOf('/terrapin-beta/') >= 0 ? 'terrapin-beta-v' : 'terrapin-v';
-const CACHE = PREFIX + '63';
+const CACHE = PREFIX + '64';
 const SHELL = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icon-192.png', 'apple-touch-icon.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => {

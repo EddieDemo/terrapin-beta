@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.50';
+  var VERSION = '2.51';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -271,7 +271,7 @@
   // A simple bottom sheet: an explanation ("Got it"), or a question with opts.ok / opts.onOk and a Cancel
   function sheet(title, html, opts) {
     var back = document.createElement('div'); back.className = 'sheet-back';
-    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>' + esc(opts.closeLabel || 'Cancel') + '</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
+    var btns = opts && opts.list ? '<button type="button" class="btn secondary" data-close>' + esc(opts.closeLabel || 'Cancel') + '</button>' : opts ? '<div class="sheet-btns"><button type="button" class="btn' + (opts.danger ? ' btn-danger' : '') + '" data-ok>' + esc(opts.ok) + '</button>' + (opts.alt ? '<button type="button" class="btn secondary' + (opts.altPlain ? '' : ' danger') + '" data-alt>' + esc(opts.alt) + '</button>' : '') + '<button type="button" class="btn secondary" data-close>Cancel</button></div>'
       : '<button type="button" class="btn secondary" data-close>Got it</button>';
     back.innerHTML = '<div class="sheet' + (opts ? ' ask' : '') + '" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' + (opts && opts.head ? opts.head : '<h2 class="sheet-title">' + esc(title) + '</h2>') + '<div class="sheet-body">' + html + '</div>' + btns + '</div>';
     function close() { back.classList.add('out'); setTimeout(function () { back.remove(); }, 200); }
@@ -287,6 +287,11 @@
     back.querySelector('.sheet').scrollTop = 0;
   }
   var toastT;
+  function toastUndo(m, undo) { // a toast you can take back for a few seconds
+    var t = document.getElementById('toast'); t.innerHTML = '<span>' + esc(m) + '</span><button type="button" class="toast-undo">Undo</button>'; t.className = 'toast has-act'; t.hidden = false;
+    t.querySelector('.toast-undo').onclick = function () { clearTimeout(toastT); t.hidden = true; undo(); };
+    clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 5000);
+  }
   function toast(m, kind) { var t = document.getElementById('toast'); t.textContent = m; t.className = 'toast' + (kind ? ' ' + kind : ''); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(function () { t.hidden = true; }, 2400); }
   function validKg(kg) { return kg != null && kg >= 25 && kg <= 320; }
   function upsert(iso, kg) {
@@ -319,6 +324,7 @@
   // ---------------------------------------------------------------------------------------------
   var UNDO_KEY = KEY + '.undo';
   function snapshot(label) { try { localStorage.setItem(UNDO_KEY, JSON.stringify({ at: new Date().toISOString(), label: label, data: S })); } catch (e) {} }
+  var WIPE_LABEL = 'deleting everything';
   function undoInfo() { try { var u = JSON.parse(localStorage.getItem(UNDO_KEY) || 'null'); return u && Date.now() - new Date(u.at) < 7 * 864e5 ? u : null; } catch (e) { return null; } }
   function backupLabel(fname, s) {
     var m = /(\d{4}-\d{2}-\d{2})/.exec(fname || ''); if (m) return fmtShort(m[1]) + ' backup';
@@ -389,7 +395,7 @@
   }
   function viewSetup() {
     var f = form;
-    var h = '<div class="intro">' + turtle(18) +
+    var h = (undoInfo() && undoInfo().label === WIPE_LABEL ? '<div class="wipe-back"><span><b>Deleted everything by mistake?</b><span class="hint">You can put it back until ' + fmtShort(isoOf(dn(undoInfo().at.slice(0, 10)) + 7)) + '.</span></span><button type="button" class="tintbtn" data-act="undoRestore">Put it back</button></div>' : '') + '<div class="intro">' + turtle(18) +
       '<h1 class="h-head">Let’s get you set up</h1>' +
       '<p class="hint lead">Takes 20 seconds. Everything stays on this phone.</p></div>';
     h += '<div class="form">';
@@ -1486,7 +1492,7 @@
       '<button type="button" class="btn secondary" data-act="export">Back up everything</button>' +
       '<label class="btn secondary filebtn">Restore from a backup<input type="file" accept="application/json,.json" data-change="import" class="hidden"></label></div>' +
       '<p class="bk-when' + (backupState().due ? ' due' : '') + '">' + esc(lastBackupLine(backupState())) + '</p>' +
-      (undoInfo() ? '<div class="undo-row"><span><b>Undo last restore</b><span class="hint">' + esc(undoInfo().label.charAt(0).toUpperCase() + undoInfo().label.slice(1)) + ', ' + (undoInfo().at.slice(0, 10) === todayISO() ? 'today' : fmtShort(undoInfo().at.slice(0, 10))) + ' at ' + hm(undoInfo().at) + '</span></span><button type="button" class="tintbtn" data-act="undoRestore">Undo</button></div>' : '') +
+      (undoInfo() ? '<div class="undo-row"><span><b>' + (undoInfo().label === WIPE_LABEL ? 'Undo delete everything' : 'Undo last restore') + '</b><span class="hint">' + esc(undoInfo().label.charAt(0).toUpperCase() + undoInfo().label.slice(1)) + ', ' + (undoInfo().at.slice(0, 10) === todayISO() ? 'today' : fmtShort(undoInfo().at.slice(0, 10))) + ' at ' + hm(undoInfo().at) + '</span></span><button type="button" class="tintbtn" data-act="undoRestore">Undo</button></div>' : '') +
       (S.ui.persistAsked ? '<p class="hint st-line">' + (S.ui.persisted ? '✓ Storage protected: this browser won’t clear Terrapin to free up space.' : 'This browser may clear storage when space runs low, so keep backing up.') + '</p>' : '') +
       '<p class="hint">Your weigh-ins' + (hasWorkouts() ? ' and workouts' : '') + ' live only on this phone, in this browser. Back up now and then (to iCloud or Google Drive, say) so a new phone doesn’t mean starting again. Restoring takes full backups and single-session files.</p></div></section>';
     h += '<section class="card"><h2 class="section-title">Advanced</h2><div class="group">' +
@@ -2358,11 +2364,33 @@
     }).join('') + '</div>' + (more || S.ui.liftAll ? '<button type="button" class="linkbtn" data-act="liftAll">' + (more ? 'Show ' + more + ' more' : 'Show fewer') + '</button>' : '') + '<p class="hint">Tap an exercise to see its whole ladder.</p></section>';
     return h;
   }
+  var msEx = null; // the exercise the full achievements page is showing, when opened from a filtered Trophies tab
+  function achSummary(st) {
+    var mc = msCounts(st), exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null;
+    var lifts = MILESTONES.filter(function (m) { return m[1] === 'Rep'; }), tots = MILESTONES.filter(function (m) { return MS_TIERS.All.indexOf(m[1]) >= 0; });
+    var gotL = exf ? Object.keys((st.lift[exf] || { got: {} }).got).length : lifts.filter(function (m) { return st.unlock[m[0]]; }).length, gotT = tots.filter(function (m) { return st.unlock[m[0]]; }).length;
+    // the newest unlock: latest date, then the heavier
+    var last = null; MILESTONES.forEach(function (m, i) { var d = st.unlock[m[0]]; if (d && (!last || d > last.d || (d === last.d && m[2] > last.m[2]))) last = { m: m, d: d }; });
+    var nextL = lifts.filter(function (m) { return !(exf ? (st.lift[exf] || { got: {} }).got[m[0]] : st.unlock[m[0]]); })[0], nextT = tots.filter(function (m) { return !st.unlock[m[0]]; })[0];
+    var h = '<section class="card achsum"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint num">' + mc.ach + ' of ' + MILESTONES.length + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + '</span></div>';
+    if (last) {
+      var lf = last.m[1] === 'Rep', by = lf && st.unlockBy[last.m[0]];
+      h += '<button type="button" class="ach-last" data-act="openAch" data-v="' + esc(last.m[0]) + '"><span class="ach-ic">' + (lf ? I.barbell : I.stack) + '</span><span class="ach-t"><span class="hint">Latest · ' + fmtDay(last.d, true) + '</span><b>' + esc(last.m[0]) + '</b><span class="hint">' + (by ? esc(st.EX[by.ex] ? st.EX[by.ex].name : '') + ', ' + numFmt(by.kg) + ' kg' : fmtMass(last.m[2]) + ' lifted in total') + '</span></span>' + I.fwd + '</button>';
+    }
+    var row = function (tab, ic, name, got, of, sub) {
+      return '<button type="button" class="ach-row" data-act="openMsTab" data-v="' + tab + '"><span class="ach-ic sm">' + ic + '</span><span class="ach-t"><b>' + name + '</b><span class="hint">' + sub + '</span></span><span class="hint num">' + got + (of ? ' of ' + of : '') + '</span>' + I.fwd + '</button>';
+    };
+    var bodyEx = exf && st.EX[exf].hold === 'body';
+    h += row('Rep', I.barbell, exf ? 'Lifts · ' + esc(st.EX[exf].name) : 'Lifts', bodyEx ? '' : gotL, bodyEx ? 0 : lifts.length, bodyEx ? 'Bodyweight moves don’t count here' : nextL ? 'Next ??? at ' + fmtMass(nextL[2]) : 'All unlocked');
+    h += row('All', I.stack, 'Total', gotT, tots.length, nextT ? 'Next ??? at ' + fmtMass(nextT[2]) : 'All unlocked');
+    if (mc.bigs.length) h += row('Body', I.medal, 'Levels', mc.lv, mc.total - MILESTONES.length, 'Bodyweight and strength levels');
+    return h + '</section>';
+  }
   function viewMilestones(st, inline) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
-    var exf = inline && S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
-    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>';
+    var exf = inline ? (S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null) : (msEx && st.EX[msEx] ? msEx : null), L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
+    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + (exf ? esc(xn) + ' · ' : '') + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>';
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All-time total', 'All', st.total, 'Everything you’ve ever lifted' + (st.ws[0] ? ', since ' + fmtShort(st.ws[0].date) : '') + '.']];
     var tabs = [['Rep', 'Lifts'], ['All', 'Total']];
     if (mc.bigs.length) tabs.push(['Body', 'Levels']);
@@ -2519,6 +2547,7 @@
     return '<div class="scopebar"><button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' +
       '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button></div>';
   }
+  var SHOW_TOTAL_ROW = false; // the hero above already shows the total and how it compares
   function bestsCard(st) {
     var win = scopeWin();
     var exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, R = bestsRange(win);
@@ -2534,12 +2563,12 @@
     if (r.ex) add(exf ? 'Most in one session' : 'Biggest exercise', r.ex.v, A.ex && A.ex.v, lensWhere(r.ex, 'ex', st));
     if (r.sess && !exf) add('Biggest session', r.sess.v, A.sess && A.sess.v, lensWhere(r.sess, 'sess', st));
     var p = R[2] ? lensOf(st, R[2], R[3], exf) : null, sameLbl = win === 'custom' ? 'The days before' : 'Same point last ' + R[4];
-    if (r.total) {
+    if (r.total && SHOW_TOTAL_ROW) {
       if (all || !p || !p.total) rows.push({ label: all ? 'All time' : 'Total', v: r.total, ref: null, where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' + (p && !p.total ? ' · nothing in the ' + (win === 'custom' ? 'days before' : 'same stretch last ' + R[4]) : '') });
       else { var dl = r.total - p.total, pc = Math.round(Math.abs(dl) / p.total * 100);
         rows.push({ label: 'Total', v: r.total, ref: p.total, refLabel: sameLbl + ' ' + fmtMass(p.total / 1000), badge: dl > 0 ? '↑ ' + pc + '% on ' + (win === 'custom' ? 'the days before' : 'last ' + R[4]) : '', was: sameLbl.toLowerCase() + ' ' + fmtMass(p.total / 1000), where: plural(r.n, 'session') + ' · ' + r.sets + ' sets' }); }
     }
-    h += '<div class="recs">' + recsHTML(rows) + '</div>' + (all ? '' : '<p class="hint gnote">The line marks your best ever' + (p && p.total ? '; for the total, ' + sameLbl.toLowerCase() : '') + '.</p>');
+    h += '<div class="recs">' + recsHTML(rows) + '</div>' + (all ? '' : '<p class="hint gnote">The line marks your best ever.</p>');
     h += '<div class="counts"><div><span>Sessions</span><b class="num">' + r.n + '</b></div><div><span>Sets</span><b class="num">' + r.sets + '</b></div><div><span>Reps</span><b class="num">' + r.reps.toLocaleString('en-GB') + '</b></div><div><span>PRs</span><b class="num">' + r.prs + '</b></div></div>';
     return h + msLink(st) + '</section>';
   }
@@ -2692,7 +2721,7 @@
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
     if (tab === 'lifts') return h + workingCard(st, ws) + levelMini(st) + liftsList(st, ws);
-    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
+    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
   // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
@@ -3654,8 +3683,9 @@
     undoRestore: function () {
       var u = undoInfo(); if (!u) return;
       var when = (u.at.slice(0, 10) === todayISO() ? 'today' : fmtShort(u.at.slice(0, 10))) + ' at ' + hm(u.at);
-      sheet('Undo last restore?', '<p class="rs-line">Puts everything back as it was just before the ' + esc(u.label) + ' (' + when + ').</p><p class="rs-line">Anything you’ve logged since then is undone too. You can undo the undo straight after.</p>',
-        { ok: 'Undo restore', onOk: function () { var back = u.data; snapshot('undo of the ' + u.label); localStorage.setItem(KEY, JSON.stringify(back)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Put back as it was', 'ok'); } });
+      var wiped = u.label === WIPE_LABEL;
+      sheet(wiped ? 'Put your data back?' : 'Undo last restore?', '<p class="rs-line">Puts everything back as it was just before ' + (wiped ? 'you deleted it' : 'the ' + esc(u.label)) + ' (' + when + ').</p>' + (wiped && !S.profile ? '' : '<p class="rs-line">Anything you’ve logged since then is undone too. You can undo the undo straight after.</p>'),
+        { ok: wiped ? 'Put it back' : 'Undo restore', onOk: function () { var back = u.data; snapshot('undo of the ' + u.label); localStorage.setItem(KEY, JSON.stringify(back)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Put back as it was', 'ok'); } });
     },
     a2hsHow: function () {
       var has = S.weights.length || hasWorkouts();
@@ -3704,8 +3734,7 @@
     },
     planDel: function () {
       var T = training(), p = planById(S.ui.planEd); if (!p || p === T.plan) return;
-      if (!confirm('Delete “' + p.name + '”? Sessions you logged with it stay in your history.')) return;
-      T.shelf = T.shelf.filter(function (q) { return q !== p; }); save(); go('plans');
+      sheet('Delete “' + p.name + '”?', '<p>Sessions you logged with it stay in your history.</p>', { ok: 'Delete plan', danger: true, onOk: function () { T.shelf = T.shelf.filter(function (q) { return q !== p; }); save(); go('plans'); toast('Deleted ' + p.name); } });
     },
     planSessAdd: function () { var p = planById(S.ui.planEd), L = nextLetter(p); p.workouts.push({ id: L, name: 'Session ' + L, title: '', slots: [] }); save(); render(); },
     planSessDup: function (el) {
@@ -3715,8 +3744,9 @@
     },
     planSessDel: function (el) {
       var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i];
-      if (pw.slots.length && !confirm('Delete Session ' + pw.id + '? Sessions you logged stay in your history.')) return;
-      p.workouts.splice(+el.dataset.i, 1); save(); render();
+      var del = function () { p.workouts.splice(p.workouts.indexOf(pw), 1); save(); render(); };
+      if (!pw.slots.length) { del(); return; }
+      sheet('Delete Session ' + pw.id + '?', '<p>Its ' + plural(pw.slots.length, 'exercise') + ' go from this plan. Sessions you logged stay in your history.</p>', { ok: 'Delete Session ' + pw.id, danger: true, onOk: del });
     },
     planEx: function (el) {
       var p = planById(S.ui.planEd), pw = p.workouts[+el.dataset.i], k = +el.dataset.k, old = pw.slots[k];
@@ -3775,7 +3805,8 @@
       var a = training().active; if (!a) return;
       if (el && el.dataset.v === 'now' && !plannedLeft(a)) { finishSession(); return; } // the big button once everything's done: no need to ask
       var left = plannedLeft(a), logged = a.entries.reduce(function (n, e) { return n + e.sets.length; }, 0);
-      var discard = function () { if (!logged || confirm('Delete this session and the ' + logged + ' sets in it?')) { training().active = null; keepAwake(false); stopTick(); save(); render(); window.scrollTo(0, 0); } };
+      var drop = function () { training().active = null; keepAwake(false); stopTick(); save(); render(); window.scrollTo(0, 0); };
+      var discard = function () { if (!logged) { drop(); return; } sheet('Delete ' + a.label + '?', '<p>The ' + plural(logged, 'set') + ' you’ve logged in it won’t be saved.</p>', { ok: 'Delete session', danger: true, onOk: drop }); };
       if (!logged) { sheet('Leave ' + a.label + '?', '<p>Nothing’s been logged yet, so nothing will be saved.</p>', { ok: 'Leave session', onOk: discard }); return; }
       sheet('Finish ' + a.label + '?', '<p>' + (left ? left + ' planned ' + (left === 1 ? 'set isn’t' : 'sets aren’t') + ' done. ' + (left === 1 ? 'It' : 'They') + ' won’t be logged.' : 'Every planned set is done.') + '</p>', { ok: 'Finish session', onOk: finishSession, alt: 'Delete session', onAlt: discard });
     },
@@ -3853,7 +3884,7 @@
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
     gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
-    openMs: function () { gymOpen = null; gymStack = []; S.ui.gymTab = 'trophies'; save(); render(); var m = document.querySelector('.mtabs'); if (m) window.scrollTo(0, m.getBoundingClientRect().top + window.scrollY - 90); },
+    openMs: function () { msEx = null; gymPush('milestones'); },
     gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
     histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
     openEx: function (el) { gymPush('ex:' + el.dataset.id); },
@@ -3870,6 +3901,7 @@
     gymFresh: function () { training().started = true; save(); render(); },
     openSess: function (el) { gymPush(el.dataset.id); },
     chipsMore: function (el) { var c = el.closest('.chips'); if (c) c.classList.add('open'); el.remove(); },
+    openMsTab: function (el) { S.ui.msTab = el.dataset.v; msEx = S.ui.bestEx || null; save(); gymPush('milestones'); },
     openAch: function (el) { gymPush('ach:' + el.dataset.v); },
     closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
@@ -3922,8 +3954,9 @@
       upsert(d, kg); save(); render(); toast('Saved ' + fmtW(kg) + ' for ' + fmtDay(d), 'ok');
     },
     delW: function (el) {
-      if (!confirm('Delete the weigh-in for ' + fmtDay(el.dataset.d) + '?')) return;
-      S.weights = S.weights.filter(function (w) { return w.d !== el.dataset.d; }); save(); render();
+      var gone = S.weights.filter(function (w) { return w.d === el.dataset.d; })[0]; if (!gone) return;
+      S.weights = S.weights.filter(function (w) { return w !== gone; }); save(); render();
+      toastUndo('Deleted ' + fmtW(gone.kg) + ' · ' + fmtShort(gone.d), function () { if (!S.weights.some(function (w) { return w.d === gone.d; })) { S.weights.push(gone); S.weights.sort(function (x, y) { return x.d < y.d ? -1 : 1; }); save(); render(); } });
     },
     showAll: function () { S.ui.showAll = true; render(); },
     export: function () { backupAll(); },
@@ -3934,10 +3967,13 @@
     },
     share: function () { shareImage(); },
     reset: function () {
-      if (!confirm('Delete all your weigh-ins and settings from this phone?')) return;
-      if (!confirm('Are you sure? This can’t be undone unless you have a backup.')) return;
-      try { localStorage.removeItem(KEY); } catch (e) {}
-      S = defaults(); applyTheme(); go(chooseScreen());
+      var b = backupState(), safe = !b.never && !b.sess && !b.wi, n = [];
+      if (S.weights.length) n.push(plural(S.weights.length, 'weigh-in')); if (hasWorkouts()) n.push(plural(training().workouts.length, 'workout'));
+      var wipe = function () { snapshot(WIPE_LABEL); try { localStorage.removeItem(KEY); } catch (e) {} S = defaults(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Everything deleted'); };
+      sheet('Delete everything?', '<p class="rs-line">This removes everything from this phone: ' + listAnd(n.concat(['your plans', 'your settings'])) + '.</p>' +
+        '<p class="rs-line">' + (safe ? 'Your last backup has all of it (' + esc(lastBackupLine(b).replace(/^Last backup /, '').split(' · ')[0]) + ').' : b.never ? '<b>You haven’t backed up yet.</b>' : '<b>' + esc(unsavedLine(b)) + '</b>') + '</p>' +
+        '<p class="hint rs-undo">You can put it all back from the start screen for a week.</p>',
+        safe ? { ok: 'Delete everything', danger: true, onOk: wipe } : { ok: 'Back up first', onOk: function () { backupAll(function () { setTimeout(A.reset, 300); }); }, alt: 'Delete everything', onAlt: wipe });
     }
   };
   app.addEventListener('click', function (e) {

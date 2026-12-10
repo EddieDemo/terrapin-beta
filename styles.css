@@ -1176,3 +1176,22 @@ button.chip { cursor: pointer; }
 .iw-lifts .hint { margin: var(--s2) 0 var(--s1); }
 .iw-need { display: grid; grid-template-columns: auto 1fr auto; gap: var(--s2) var(--s3); align-items: center; margin-top: var(--s3); padding-top: var(--s3); border-top: 1px solid var(--line); }
 .iw-need .mbar { margin: 0; }
+
+/* Deleting: a red confirm, and a toast you can take back */
+.btn.btn-danger { background: var(--danger); color: var(--btn-on); }
+.toast.has-act { display: flex; align-items: center; gap: var(--s4); padding-right: var(--s2); }
+.toast-undo { border: none; background: transparent; color: var(--accent); font: inherit; font-weight: 700; padding: var(--s2) var(--s3); border-radius: var(--r-m); cursor: pointer; }
+.wipe-back { display: flex; align-items: center; gap: var(--s3); background: var(--surface); border-radius: var(--r-xl); padding: var(--s3) var(--s4); margin-bottom: var(--s4); }
+.wipe-back > span { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.wipe-back .tintbtn { flex: none; }
+/* Trophies: achievements summary */
+.achsum .ach-last, .achsum .ach-row { display: flex; align-items: center; gap: var(--s3); width: 100%; padding: var(--s3) 0; border: none; border-top: 1px solid var(--line); background: transparent; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.achsum .ach-last { margin-top: var(--s2); }
+.achsum .ach-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.achsum .ach-t b { font-weight: 600; }
+.achsum .ach-last .ach-t b { font-family: var(--font-display); font-size: 1.25rem; line-height: 1.5rem; }
+.achsum .ach-ic { flex: none; width: 44px; height: 44px; border-radius: var(--r-l); background: var(--tint); color: var(--tint-text); display: grid; place-items: center; }
+.achsum .ach-ic.sm { width: 36px; height: 36px; border-radius: var(--r-m); }
+.achsum .ach-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.achsum .ach-ic.sm svg { width: 18px; height: 18px; }
+.achsum > button > svg:last-child { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
