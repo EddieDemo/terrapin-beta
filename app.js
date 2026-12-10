@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.49';
+  var VERSION = '2.50';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -336,7 +336,19 @@
     return { wAdd: wAdd, wDiff: wDiff, gi: gi, plans: plans, units: units, nS: nS, any: wAdd.length || nS || plans.length || units.length };
   }
   function listAnd(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
-  function restoreSheet(s, fname) {
+  // A full backup you've just imported is itself a backup: what's in it is already safe
+  function fileBackup(s, file) {
+    var at = s.savedAt, m = /(\d{4}-\d{2}-\d{2})/.exec(file && file.name || '');
+    if (!at && file && file.lastModified) at = new Date(file.lastModified).toISOString();
+    if (!at && m) at = m[1] + 'T12:00:00.000Z';
+    return at ? { at: at, ws: s.training && s.training.workouts ? s.training.workouts.length : 0, wi: (s.weights || []).length } : null;
+  }
+  function markImported(rec, addedS, addedW) { // after a merge: the newer of the two backups counts
+    if (!rec) return;
+    if (!S.backup || rec.at > S.backup.at) S.backup = rec;
+    else { S.backup.ws += addedS || 0; S.backup.wi += addedW || 0; }
+  }
+  function restoreSheet(s, fname, rec) {
     var lab = backupLabel(fname, s), R = restorePlan(s), parts = [];
     if (R.nS) parts.push(plural(R.nS, 'session')); if (R.wAdd.length) parts.push(plural(R.wAdd.length, 'weigh-in')); if (R.plans.length) parts.push(plural(R.plans.length, 'plan')); if (R.units.length) parts.push(plural(R.units.length, 'custom unit'));
     var h = '<span class="chip">' + esc(fname || 'backup') + '</span>' +
@@ -350,11 +362,12 @@
       if (R.gi) applyImport(R.gi);
       if (R.plans.length) { var T = training(); R.plans.forEach(function (p) { var c = JSON.parse(JSON.stringify(p)); if (!T.plan) T.plan = c; else T.shelf.push(c); }); planIds(T); }
       R.units.forEach(function (u) { myUnits().push(u); });
+      markImported(rec, R.nS, R.wAdd.length);
       save(); gymOpen = null; go(chooseScreen()); toast('Restored · ' + (parts.length ? listAnd(parts) : 'nothing new') + ' added', 'ok');
     };
     var replace = function () { // the rare case: make this phone match an old backup exactly
       sheet('Replace everything?', '<p class="rs-line">This phone will match the ' + esc(lab) + ' exactly. Anything logged since that backup is removed.</p><p class="hint rs-undo">You can undo this from Settings for a week.</p>',
-        { ok: 'Replace everything', onOk: function () { snapshot(lab + ', replaced'); localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Replaced with the ' + lab, 'ok'); } });
+        { ok: 'Replace everything', onOk: function () { snapshot(lab + ', replaced'); localStorage.setItem(KEY, JSON.stringify(s)); S = load(); if (rec) { S.backup = rec; save(); } form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Replaced with the ' + lab, 'ok'); } });
     };
     if (R.any) sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { ok: 'Restore', onOk: apply, onPick: replace });
     else sheet('Restore from ' + lab, h + '<button type="button" class="linkbtn rs-rep" data-pick="replace">Replace everything instead</button>', { list: true, closeLabel: 'Close', onPick: replace });
@@ -2020,7 +2033,7 @@
     cv.toBlob(function (blob) {
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], name, { type: 'image/png' });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: title }).catch(function () {});
+      if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(function () {});
       else { var url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
     }, 'image/png');
   }
@@ -2855,7 +2868,7 @@
     h += '<button type="button" class="iw-row" data-act="iwOpen" aria-expanded="' + open + '"><span class="iw-l"><span class="hint">Strength</span><b class="num">Typical lift ' + iwPct(o.typ) + '</b><span class="hint">' + lab + '</span></span>' + iwSpark(o.sPts, true, 0.12) + '<i class="cv' + (open ? ' open' : '') + '">' + I.fwd + '</i></button>';
     if (open) {
       h += '<div class="iw-lifts">' + o.lifts.map(function (l) {
-        return '<button type="button" class="iw-lift" data-act="openEx" data-id="' + esc(l.id) + '"><span class="n"><span class="nm">' + esc(l.x.name) + '</span><span class="hint num">' + f1(l.a.v) + ' → ' + f1(l.z.v) + ' kg' + (l.x.hold === 'pair' ? ' each' : '') + '</span></span><b class="num ' + l.k + '">' + iwPct(l.ch) + '</b>' + I.fwd + '</button>';
+        return '<button type="button" class="iw-lift" data-act="openEx" data-id="' + esc(l.id) + '"><span class="n"><span class="nm">' + esc(l.x.name) + '</span><span class="hint num">' + f1(l.a.v) + ' → ' + f1(l.z.v) + ' kg' + (l.x.hold === 'pair' ? ' each,' : '') + ' e1RM</span></span><b class="num ' + l.k + '">' + iwPct(l.ch) + '</b>' + I.fwd + '</button>';
       }).join('') + '<p class="hint">Estimated one-rep max, first time against latest time in the last 4 weeks. Bodyweight moves and anything done only once are left out.</p></div>';
     }
     return h + '</section>';
@@ -3385,7 +3398,7 @@
     var blob = new Blob([text], { type: 'application/json' }), file = null;
     try { file = new File([blob], name, { type: 'application/json' }); } catch (e) {}
     if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-      navigator.share({ files: [file], title: name }).then(function () { if (done) done(); }).catch(function () {});
+      navigator.share({ files: [file] }).then(function () { if (done) done(); }).catch(function () {});
       return;
     }
     var url = URL.createObjectURL(blob), a = document.createElement('a');
@@ -3394,8 +3407,9 @@
   }
   function backupAll(after) {
     var nw = hasWorkouts() ? training().workouts.length : 0, nwi = S.weights.length;
-    saveFile('terrapin-backup-' + todayISO() + '.json', JSON.stringify(S, null, 2), function () {
-      S.backup = { at: new Date().toISOString(), ws: nw, wi: nwi }; save(); if (after) after(); render(); if (!after) toast('Backed up', 'ok');
+    var at = new Date().toISOString(), out = JSON.parse(JSON.stringify(S)); out.savedAt = at; delete out.backup;
+    saveFile('terrapin-backup-' + todayISO() + '.json', JSON.stringify(out, null, 2), function () {
+      S.backup = { at: at, ws: nw, wi: nwi }; save(); if (after) after(); render(); if (!after) toast('Backed up', 'ok');
     });
   }
   // One session on its own, in the workout-import format: it merges in and skips duplicates
@@ -3964,15 +3978,16 @@
     else if (k === 'sessNote') { var sw = training().workouts.filter(function (x) { return x.id === el.dataset.id; })[0]; if (sw) { if (el.value.trim()) sw.note = el.value.trim(); else delete sw.note; save(); } }
     else if (k === 'gymImport' && el.files[0]) { readGymFile(el.files[0]); el.value = ''; }
     else if (k === 'import' && el.files[0]) {
-      var fname = el.files[0].name, fr = new FileReader();
+      var fname = el.files[0].name, ffile = el.files[0], fr = new FileReader();
       fr.onload = function () {
         try {
           var s = JSON.parse(fr.result);
           if (s && !(Array.isArray(s.weights) && s.profile) && parseGymFile(s)) { var gi = planImport(parseGymFile(s)); if (!gi.add.length && !gi.upgrade.length) toast(gi.dup ? 'Nothing new: that session is already here' : 'Couldn’t read the workouts in that file', gi.dup ? '' : 'err'); else importSheet(gi, fname); return; }
           if (!s || !Array.isArray(s.weights) || !s.profile) throw new Error('bad');
-          if (S.profile && (S.weights.length || hasWorkouts())) { restoreSheet(s, fname); return; } // this phone has data: merge, show what first
+          if (S.profile && (S.weights.length || hasWorkouts())) { restoreSheet(s, fname, fileBackup(s, ffile)); return; } // this phone has data: merge, show what first
           if (S.profile) snapshot(backupLabel(fname, s));
           localStorage.setItem(KEY, JSON.stringify(s)); S = load(); form = null;
+          var rec0 = fileBackup(s, ffile); if (rec0) { S.backup = rec0; save(); }
           gymOpen = null; applyTheme(); go(chooseScreen()); toast('Backup restored', 'ok');
         } catch (err) { toast('That file isn’t a Terrapin backup', 'err'); }
       };
@@ -4003,7 +4018,7 @@
       if (!blob) { toast('Couldn’t make the image', 'err'); return; }
       var file = new File([blob], 'terrapin-trend.png', { type: 'image/png' });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'My Terrapin trend' }).catch(function () {});
+        navigator.share({ files: [file] }).catch(function () {});
       } else {
         var url = URL.createObjectURL(blob), a = document.createElement('a');
         a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
