@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.51';
+  var VERSION = '2.52';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -31,6 +31,7 @@
         s.ui = Object.assign(d.ui, s.ui || {});
         // 2.36: the old Your bests period now scopes the whole Trophies tab, so start everyone on All time once
         if (!s.ui.scope236) { s.ui.bestWin = 'all'; s.ui.scope236 = 1; }
+        s.ui.bestEx = null; s.ui.bestWin = 'all'; // Trophies filters last one visit, so you never come back to a filter you forgot
         if (s.training && planIds(s.training)) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
         s.theme = s.theme || 'auto';
         s.tone = s.tone || 'calm';
@@ -2360,37 +2361,68 @@
     var more = S.ui.liftAll ? 0 : Math.max(0, rows.length - 6); if (more) rows = rows.slice(0, 6);
     if (rows.length) h += '<section class="card"><div class="mhead"><h2 class="section-title">By exercise</h2><span class="hint">heaviest rep</span></div><div class="lifted">' + rows.map(function (r) {
       var nm = r.nx && st.unlock[r.nx.m[0]] ? esc(r.nx.m[0]) : r.nx ? '???' : '';
-      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span><span class="hint">' + (r.nx ? liftGap(st, r.id, r.nx.m[2] * 1000) : 'Best ' + kgTxt(r.best) + ' · everything unlocked') + '</span></span></button>';
+      return '<button type="button" class="lrow2" data-act="bestExPick" data-v="' + esc(r.id) + '"><span class="ln"><b>' + esc(st.EX[r.id].name) + '</b><span class="hint">' + r.n + ' unlocked' + (r.nx ? ' · next ' + nm + ' at ' + fmtMass(r.nx.m[2]) : '') + '</span><span class="hint">' + (r.nx ? liftGap(st, r.id, r.nx.m[2] * 1000) : 'Best ' + kgTxt(r.best) + ' · everything unlocked') + '</span></span>' + I.fwd + '</button>';
     }).join('') + '</div>' + (more || S.ui.liftAll ? '<button type="button" class="linkbtn" data-act="liftAll">' + (more ? 'Show ' + more + ' more' : 'Show fewer') + '</button>' : '') + '<p class="hint">Tap an exercise to see its whole ladder.</p></section>';
     return h;
   }
-  var msEx = null; // the exercise the full achievements page is showing, when opened from a filtered Trophies tab
   function achSummary(st) {
-    var mc = msCounts(st), exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null;
-    var lifts = MILESTONES.filter(function (m) { return m[1] === 'Rep'; }), tots = MILESTONES.filter(function (m) { return MS_TIERS.All.indexOf(m[1]) >= 0; });
-    var gotL = exf ? Object.keys((st.lift[exf] || { got: {} }).got).length : lifts.filter(function (m) { return st.unlock[m[0]]; }).length, gotT = tots.filter(function (m) { return st.unlock[m[0]]; }).length;
-    // the newest unlock: latest date, then the heavier
-    var last = null; MILESTONES.forEach(function (m, i) { var d = st.unlock[m[0]]; if (d && (!last || d > last.d || (d === last.d && m[2] > last.m[2]))) last = { m: m, d: d }; });
-    var nextL = lifts.filter(function (m) { return !(exf ? (st.lift[exf] || { got: {} }).got[m[0]] : st.unlock[m[0]]); })[0], nextT = tots.filter(function (m) { return !st.unlock[m[0]]; })[0];
-    var h = '<section class="card achsum"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint num">' + mc.ach + ' of ' + MILESTONES.length + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + '</span></div>';
-    if (last) {
-      var lf = last.m[1] === 'Rep', by = lf && st.unlockBy[last.m[0]];
-      h += '<button type="button" class="ach-last" data-act="openAch" data-v="' + esc(last.m[0]) + '"><span class="ach-ic">' + (lf ? I.barbell : I.stack) + '</span><span class="ach-t"><span class="hint">Latest · ' + fmtDay(last.d, true) + '</span><b>' + esc(last.m[0]) + '</b><span class="hint">' + (by ? esc(st.EX[by.ex] ? st.EX[by.ex].name : '') + ', ' + numFmt(by.kg) + ' kg' : fmtMass(last.m[2]) + ' lifted in total') + '</span></span>' + I.fwd + '</button>';
-    }
-    var row = function (tab, ic, name, got, of, sub) {
-      return '<button type="button" class="ach-row" data-act="openMsTab" data-v="' + tab + '"><span class="ach-ic sm">' + ic + '</span><span class="ach-t"><b>' + name + '</b><span class="hint">' + sub + '</span></span><span class="hint num">' + got + (of ? ' of ' + of : '') + '</span>' + I.fwd + '</button>';
+    var mc = msCounts(st), sc = scope(st), exf = sc.exf, x = exf && st.EX[exf], newest = function (L) { return L.reduce(function (b, q) { return !b || q.d > b.d || (q.d === b.d && q.kg > b.kg) ? q : b; }, null); };
+    var inR = function (d) { return sc.win !== 'all' && d >= sc.R[0] && d <= sc.R[1]; }, fresh = 0;
+    var row = function (tab, ic, name, count, last, next, bar) {
+      return '<button type="button" class="ach-row" data-act="openMsTab" data-v="' + tab + '"><span class="ach-ic">' + ic + '</span><span class="ach-t"><span class="ach-top"><b>' + name + '</b><span class="hint num">' + count + '</span></span>' +
+        (last ? '<span class="ach-l"><span class="k">Latest</span><span class="v">' + last + '</span></span>' : '') + (next ? (/^<note>/.test(next) ? '<span class="hint ach-note">' + next.slice(6) + '</span>' : '<span class="ach-l"><span class="k">Next</span><span class="v">' + next + '</span></span>') : '') + (bar != null ? '<span class="mbar"><i style="width:' + (bar * 100).toFixed(1) + '%"></i></span>' : '') + '</span>' + I.fwd + '</button>';
     };
-    var bodyEx = exf && st.EX[exf].hold === 'body';
-    h += row('Rep', I.barbell, exf ? 'Lifts · ' + esc(st.EX[exf].name) : 'Lifts', bodyEx ? '' : gotL, bodyEx ? 0 : lifts.length, bodyEx ? 'Bodyweight moves don’t count here' : nextL ? 'Next ??? at ' + fmtMass(nextL[2]) : 'All unlocked');
-    h += row('All', I.stack, 'Total', gotT, tots.length, nextT ? 'Next ??? at ' + fmtMass(nextT[2]) : 'All unlocked');
-    if (mc.bigs.length) h += row('Body', I.medal, 'Levels', mc.lv, mc.total - MILESTONES.length, 'Bodyweight and strength levels');
-    return h + '</section>';
+    // Lifts: one real rep at the object's weight
+    var lifts = MILESTONES.filter(function (m) { return m[1] === 'Rep'; }), lr;
+    if (x && x.hold === 'body') lr = row('Rep', I.barbell, 'Lifts', '', '', '<note>Bodyweight moves don’t count here');
+    else {
+      var got = [];
+      if (exf) { var G = (st.lift[exf] || { got: {} }).got; Object.keys(G).forEach(function (n) { got.push({ n: n, d: G[n].w.date, kg: G[n].kg, ex: exf }); }); }
+      else Object.keys(st.unlockBy).forEach(function (n) { var u = st.unlockBy[n]; if (lifts.some(function (m) { return m[0] === n; })) got.push({ n: n, d: u.w.date, kg: u.kg, ex: u.ex }); });
+      got.forEach(function (q) { if (inR(q.d)) fresh++; });
+      var L = newest(got), nm = lifts.filter(function (m) { return !got.some(function (q) { return q.n === m[0]; }); })[0], close = null;
+      if (nm) (exf ? [exf] : Object.keys(st.lift)).forEach(function (id) { var b = st.lift[id] && st.lift[id].best; if (b && (!close || b > st.lift[close].best)) close = id; });
+      lr = row('Rep', I.barbell, 'Lifts', got.length + ' of ' + lifts.length,
+        L ? '<b>' + esc(L.n) + '</b> · ' + (exf ? '' : esc(st.EX[L.ex].name.toLowerCase()) + ' ') + numFmt(L.kg) + ' kg, ' + fmtShort(L.d) : '',
+        nm ? '<b class="mys">???</b> at ' + fmtMass(nm[2]) + (close ? ' · <b class="num">' + kgTxt(Math.max(0, nm[2] * 1000 - st.lift[close].best)) + ' to go</b>' + (exf ? '' : ' on ' + esc(st.EX[close].name.toLowerCase())) : '') : 'All unlocked');
+    }
+    // Total: everything lifted, added up
+    var tots = MILESTONES.filter(function (m) { return MS_TIERS.All.indexOf(m[1]) >= 0; }), TL = exf ? exLadder(st, exf) : null, total = exf ? TL.best.All : st.total, tg = [];
+    tots.forEach(function (m) { var d = exf ? TL.passed[m[0]] && TL.passed[m[0]].w.date : st.unlock[m[0]]; if (d) tg.push({ n: m[0], d: d, kg: m[2] }); });
+    tg.forEach(function (q) { if (inR(q.d)) fresh++; });
+    var T = newest(tg), tn = msTrack(MS_TIERS.All, total).next;
+    var tr = row('All', I.stack, 'Total', tg.length + ' of ' + tots.length, T ? '<b>' + esc(T.n) + '</b> · ' + fmtMass(T.kg) + ', ' + fmtShort(T.d) : '',
+      tn ? '<b class="mys">???</b> at ' + fmtMass(tn[2]) + ' · <b class="num">' + Math.floor(total / tn[2] * 100) + '%</b> · ' + fmtMass(tn[2] - total) + ' to go' : 'All unlocked', tn ? Math.max(0, Math.min(1, total / tn[2])) : null);
+    // Levels: bodyweight multiples, and strength levels when they're on
+    var bf = exf && bigOf(exf, x), bigs = exf ? (bf ? [bf] : []) : mc.bigs, vr = '';
+    if (mc.bigs.length) {
+      if (!bigs.length) vr = row('Body', I.medal, 'Levels', '', '', '<note>Only for squat, bench press and deadlift');
+      else {
+        var lg = [], of = 0, now = bwNow(), best = null;
+        bigs.forEach(function (b) {
+          of += BW_STEPS.length + (stdOn() ? 5 : 0);
+          var bm = st.bwMs[b]; if (bm) BW_STEPS.forEach(function (k, i) { var u = bm.unlock[k]; if (u) lg.push({ d: u.w.date, kg: i, t: bwStep(k) + ' bodyweight ' + BIG[b].toLowerCase() }); });
+          var Lv = st.lvl[b];
+          if (stdOn() && Lv) {
+            Object.keys(Lv.unlock).forEach(function (li) { lg.push({ d: Lv.unlock[li].w.date, kg: 10 + +li, t: LEVELS[li] + ' ' + BIG[b].toLowerCase() }); });
+            if (Lv.best && now) { var th = stdAt(b, now), cur = levelOf(Lv.best.e1, th); if (cur.i < 4 && (!best || cur.frac > best.frac)) best = { frac: cur.frac, t: LEVELS[cur.i + 1] + ' ' + BIG[b].toLowerCase(), gap: th[cur.i + 1] - Lv.best.e1 }; }
+          } else if (bm && bm.best) { var nk = BW_STEPS.filter(function (k) { return !bm.unlock[k]; })[0]; if (nk) { var gp = nk * bm.best.bw - bm.best.s.w; if (!best || gp < best.gap) best = { gap: gp, t: bwStep(nk) + ' bodyweight ' + BIG[b].toLowerCase(), raw: true }; } }
+        });
+        lg.forEach(function (q) { if (inR(q.d)) fresh++; });
+        var V = newest(lg);
+        vr = row('Body', I.medal, 'Levels', lg.length + ' of ' + of, V ? '<b>' + esc(V.t.charAt(0).toUpperCase() + V.t.slice(1)) + '</b>, ' + fmtShort(V.d) : '',
+          best ? '<b>' + esc(best.t.charAt(0).toUpperCase() + best.t.slice(1)) + '</b> · <b class="num">' + kgTxt(Math.max(0, best.gap)) + (best.raw ? '' : ' e1RM') + ' to go</b>' : 'All unlocked');
+      }
+    }
+    var h = '<section class="card achsum"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint">' + (exf ? esc(sc.exName) + ' · ' : '') + 'all time</span></div>';
+    if (sc.win !== 'all') h += '<p class="hint ach-new">' + (fresh ? '<b>' + fresh + ' new</b> ' : 'Nothing new ') + esc(periodName(sc.win, sc.R, true)) + '</p>';
+    return h + lr + tr + vr + '</section>';
   }
   function viewMilestones(st, inline) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var mc = msCounts(st);
-    var exf = inline ? (S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null) : (msEx && st.EX[msEx] ? msEx : null), L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
-    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + (exf ? esc(xn) + ' · ' : '') + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>';
+    var exf = S.ui.bestEx && st.EX[S.ui.bestEx] ? S.ui.bestEx : null, L = exf ? exLadder(st, exf) : null, xn = exf ? st.EX[exf].name : '';
+    var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>' + (exf ? '<div class="scopebar active"><span class="fchip">' + exPickBtn(st, exf) + fx('clearEx', 'exercise filter') + '</span></div>' : '');
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All-time total', 'All', st.total, 'Everything you’ve ever lifted' + (st.ws[0] ? ', since ' + fmtShort(st.ws[0].date) : '') + '.']];
     var tabs = [['Rep', 'Lifts'], ['All', 'Total']];
     if (mc.bigs.length) tabs.push(['Body', 'Levels']);
@@ -2542,10 +2574,12 @@
       w.entries.forEach(function (e) { if (exf && e.ex !== exf) return; var x = st.EX[e.ex]; if (!x) return; e.sets.forEach(function (q) { bodies += setKg(x, q, bodyFor(w.date)) / b; }); }); });
     return { win: win, exf: exf, R: R, r: r, prev: prev, total: r.total / 1000, bodies: win === 'all' && !exf ? st.bodies : bodies, whole: win === 'all' && !exf, exName: exf ? st.EX[exf].name : '', period: periodName(win, R) };
   }
+  function filtersOn() { return !!(S.ui.bestEx || (S.ui.bestWin && S.ui.bestWin !== 'all')); }
+  function fx(act, what) { return '<button type="button" class="fx" data-act="' + act + '" aria-label="Clear ' + what + '">' + I.x + '</button>'; }
   function scopeBar(st) {
-    var sc = scope(st);
-    return '<div class="scopebar"><button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' +
-      '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button></div>';
+    var sc = scope(st), on = sc.exf || sc.win !== 'all';
+    return '<div class="scopebar' + (on ? ' active' : '') + '">' + (sc.exf ? '<span class="fchip">' : '') + '<button type="button" class="pick small' + (sc.exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + esc(sc.exf ? sc.exName : 'all exercises') + '. Change"><span>' + esc(sc.exf ? sc.exName : 'All exercises') + '</span>' + I.down + '</button>' + (sc.exf ? fx('clearEx', 'exercise filter') + '</span>' : '') +
+      (sc.win !== 'all' ? '<span class="fchip">' : '') + '<button type="button" class="pick small' + (sc.win !== 'all' ? ' on' : '') + '" data-act="scopeWin" aria-label="Period: ' + esc(sc.period) + '. Change"><span>' + esc(sc.win === 'all' ? 'All time' : sc.period.charAt(0).toUpperCase() + sc.period.slice(1)) + '</span>' + I.down + '</button>' + (sc.win !== 'all' ? fx('clearWin', 'period') + '</span>' : '') + '</div>';
   }
   var SHOW_TOTAL_ROW = false; // the hero above already shows the total and how it compares
   function bestsCard(st) {
@@ -2721,7 +2755,7 @@
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
     if (tab === 'lifts') return h + workingCard(st, ws) + levelMini(st) + liftsList(st, ws);
-    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + achSummary(st);
+    if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
   // The next milestone in a list and how far you are from the last one you passed (for the mystery bars)
@@ -3719,6 +3753,8 @@
       sheet(known ? m[0] : 'Locked achievement', h, { list: true, closeLabel: 'Close', head: head, onPick: function (id) { S.ui.bestEx = id; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.mtabs'); if (t) t.scrollIntoView({ block: 'start' }); } });
     },
     liftAll: function () { S.ui.liftAll = !S.ui.liftAll; save(); render(); },
+    clearEx: function () { S.ui.bestEx = null; save(); render(); },
+    clearWin: function () { S.ui.bestWin = 'all'; save(); render(); },
     bestExPick: function (el) { S.ui.bestEx = el.dataset.v; S.ui.msTab = 'Rep'; save(); render(); var t = document.querySelector('.scopebar'); if (t) t.scrollIntoView({ block: 'start' }); },
     planEdit: function (el) { S.ui.planEd = el.dataset.id; go('plan'); },
     planNew: function () {
@@ -3884,7 +3920,7 @@
     gymStd: function (el) { S.gymStd = el.dataset.v; save(); render(); },
     gymBody: function (el) { S.gymBody = el.dataset.v === '1'; save(); render(); },
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
-    openMs: function () { msEx = null; gymPush('milestones'); },
+    openMs: function () { gymPush('milestones'); },
     gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
     histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
     openEx: function (el) { gymPush('ex:' + el.dataset.id); },
@@ -3901,7 +3937,7 @@
     gymFresh: function () { training().started = true; save(); render(); },
     openSess: function (el) { gymPush(el.dataset.id); },
     chipsMore: function (el) { var c = el.closest('.chips'); if (c) c.classList.add('open'); el.remove(); },
-    openMsTab: function (el) { S.ui.msTab = el.dataset.v; msEx = S.ui.bestEx || null; save(); gymPush('milestones'); },
+    openMsTab: function (el) { S.ui.msTab = el.dataset.v; save(); gymPush('milestones'); },
     openAch: function (el) { gymPush('ach:' + el.dataset.v); },
     closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
@@ -4281,8 +4317,11 @@
   go(chooseScreen());
   // A new day while the app is left open: show the prompt when it comes back into view
   var lastDay = todayISO();
+  var hiddenAt = 0;
   document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     if (document.visibilityState !== 'visible') return;
+    if (hiddenAt && Date.now() - hiddenAt > 30 * 60e3 && filtersOn()) { S.ui.bestEx = null; S.ui.bestWin = 'all'; save(); if (screen === 'home') render(); } // back after a while counts as a new visit
     var act = S.training && S.training.active;
     if (act) { keepAwake(true); tick(); if (act.flashOnReturn && screen === 'home' && S.ui.section === 'gym') { act.flashOnReturn = false; save(); flash(); } return; }
     if (todayISO() !== lastDay) { lastDay = todayISO(); if (screen !== 'setup' && screen !== 'settings') go(chooseScreen()); }
