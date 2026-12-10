@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.52';
+  var VERSION = '2.53';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2304,18 +2304,18 @@
     var T = { Rep: ['One rep', 'Each thing here unlocks for ' + n + ' with one real rep at its weight' + (x.hold === 'pair' ? ', counting both dumbbells' : '') + '.'], Set: ['One set', 'Your biggest single set of ' + n + ' (weight × reps).'], Session: ['One session', 'The most you’ve lifted on ' + n + ' in one session.'], All: ['All time', 'Everything you’ve lifted on ' + n + '.'] }[tab];
     var ms = MILESTONES.filter(function (m) { return MS_TIERS[tab].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return L.passed[m[0]]; }).length;
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">' + T[0] + ' · ' + esc(x.name) + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + T[1] + ' Yours: <span class="nw">' + fmtMass(val) + '.</span></p><div class="mlist">';
-    var shown = 0, prev = null;
+    var shown = 0, prev = null, done = [], nextH = '', moreH = '';
     ms.forEach(function (m) {
       var p = L.passed[m[0]];
-      var tg = tab === 'Rep' ? 'button type="button" data-act="openAch" data-v="' + esc(m[0]) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
-      if (p) { prev = m; h += '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="rt">' + I.fwd + '</span>' : '') + '</' + te + '>'; return; }
+      var tg = tab === 'Rep' ? 'button type="button" data-act="openAch" data-v="' + esc(m[0]) + '" data-ex="' + esc(exf) + '"' : 'div', te = tab === 'Rep' ? 'button' : 'div';
+      if (p) { prev = m; done.push({ d: p.w.date, kg: m[2], h: '<' + tg + ' class="mrow' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + ck + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + fmtShort(p.w.date) + (p.w.label ? ' · ' + esc(p.w.label) : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="rt">' + I.fwd + '</span>' : '') + '</' + te + '>' }); return; }
       if (shown++) return;
       var pc = Math.max(0, Math.min(1, val / m[2])), known = st.unlock[m[0]];
-      h += '<' + tg + ' class="mrow off mystery' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
+      nextH = '<' + tg + ' class="mrow off mystery' + (tab === 'Rep' ? ' tap' : '') + '"><span class="mtick">' + lk + '</span><span class="mtx"><b' + (known ? ' class="known"' : '') + '>' + (known ? esc(m[0]) : '???') + '</b>' + (known ? whatLine(m[0]) + '<span>Already unlocked with another lift</span>' : '<span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>') +
         (tab === 'Rep' ? '<span>' + liftGap(st, exf, m[2] * 1000) + '</span>' : '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span><span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(val, m[2]) + ' · <span class="nw">' + fmtMass(m[2] - val) + ' to go</span></span>') + '</span><span class="mw num">' + fmtMass(m[2]) + '</span>' + (tab === 'Rep' ? '<span class="rt">' + I.fwd + '</span>' : '') + '</' + te + '>';
     });
-    var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
-    return h + '</div></section>';
+    var left = ms.length - got - 1; if (left > 0) moreH = '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
+    return h + msOrder(nextH, moreH, done) + '</div></section>';
   }
   function exPickBtn(st, exf) {
     return '<button type="button" class="pick small' + (exf ? ' on' : '') + '" data-act="bestEx" aria-label="Exercise: ' + (exf ? esc(st.EX[exf].name) : 'all exercises') + '. Change"><span>' + (exf ? esc(st.EX[exf].name) : 'All exercises') + '</span>' + I.down + '</button>';
@@ -2337,25 +2337,29 @@
     var to = m[2] * 1000;
     return { ex: ex, m: m, left: (to - LS.best) / 1000, pc: Math.max(0, Math.min(1, LS.best / to)), best: LS.best };
   }
+  // Achievement lists: the next locked one first, then everything unlocked, newest first (same day: heaviest first)
+  function newestFirst(done) { return done.sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : y.kg - x.kg; }).map(function (r) { return r.h; }).join(''); }
+  function msOrder(next, more, done) { return next + more + (done.length ? '<p class="lbl mnewest">Unlocked · newest first</p>' + newestFirst(done) : ''); }
   function liftMilestones(st, ck, lk) {
     var exs = Object.keys(st.lift).filter(function (id) { return st.EX[id]; });
     var got = LIFT_MS.filter(function (m) { return st.unlock[m[0]]; });
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">Lifts</h2><span class="hint num">' + got.length + ' of ' + LIFT_MS.length + '</span></div>' +
       '<p class="hint">One real rep at its weight unlocks it, on each exercise. <button type="button" class="linkbtn inline" data-act="liftHow">How these work</button></p><div class="mlist">';
+    var done = [], nextH = '', moreH = '';
     got.forEach(function (m) {
       var who = exs.filter(function (id) { return st.lift[id].got[m[0]]; }).sort(function (a, b) { var A = st.lift[a].got[m[0]].w, B = st.lift[b].got[m[0]].w; return A.date < B.date ? -1 : A.date > B.date ? 1 : 0; });
-      h += '<button type="button" class="mrow tap" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
-        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
+      done.push({ d: st.unlock[m[0]], kg: m[2], h: '<button type="button" class="mrow tap" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + I.barbell + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) +
+        '<span>First on ' + esc(st.EX[who[0]].name.toLowerCase()) + ', ' + fmtShort(st.lift[who[0]].got[m[0]].w.date) + (who.length > 1 ? ' · <b class="num">' + who.length + '</b> lifts so far' : '') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="chev">' + I.fwd + '</span></button>' });
     });
     // the next one nobody has lifted yet, with the lift closest to it
     var nx = LIFT_MS.filter(function (m) { return !st.unlock[m[0]]; })[0];
     if (nx) {
       var close = null; exs.forEach(function (id) { var LS = st.lift[id]; if (!close || LS.best > close.best) close = { id: id, best: LS.best }; });
-      h += '<button type="button" class="mrow off mystery tap" data-act="openAch" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
+      nextH = '<button type="button" class="mrow off mystery tap" data-act="openAch" data-v="' + esc(nx[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(nx).charAt(0).toUpperCase() + msClue(nx).slice(1)) + '</span>' +
         '<span>' + (close ? 'Closest: ' + esc(st.EX[close.id].name.toLowerCase()) + ' · ' + liftGap(st, close.id, nx[2] * 1000) : 'Log a set to start') + '</span></span><span class="mw num">' + fmtMass(nx[2]) + '</span><span class="chev">' + I.fwd + '</span></button>';
-      var left = LIFT_MS.length - got.length - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
+      var left = LIFT_MS.length - got.length - 1; if (left > 0) moreH = '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
     }
-    h += '</div></section>';
+    h += msOrder(nextH, moreH, done) + '</div></section>';
     // each exercise's own ladder, in brief
     var rows = exs.map(function (id) { return { id: id, n: Object.keys(st.lift[id].got).length, nx: liftNext(st, id), best: st.lift[id].best }; }).filter(function (r) { return r.n || r.nx; }).sort(function (a, b) { return b.best - a.best; });
     var more = S.ui.liftAll ? 0 : Math.max(0, rows.length - 6); if (more) rows = rows.slice(0, 6);
@@ -2434,17 +2438,18 @@
     groups.filter(function (g) { return g[1] === tab; }).forEach(function (g) {
       var ms = MILESTONES.filter(function (m) { return MS_TIERS[g[1]].indexOf(m[1]) >= 0; }), got = ms.filter(function (m) { return st.unlock[m[0]]; }).length, locked = 0;
       h += '<section class="card"><div class="mhead"><h2 class="section-title">' + g[0] + '</h2><span class="hint num">' + got + ' of ' + ms.length + '</span></div><p class="hint">' + g[3] + ' Yours: <span class="nw">' + fmtMass(g[2]) + '.</span></p><div class="mlist">';
+      var done = [], nextH = '', moreH = '';
       ms.forEach(function (m) {
         var u = st.unlock[m[0]]; if (!u && ++locked > 1) return;
         if (!u) { // progress from the last one you passed in this list to this one, like a bar between levels
           var pc = Math.max(0, Math.min(1, g[2] / m[2])); // from zero, so the percentage matches "X of Y"
-          h += '<button type="button" class="mrow tap off mystery" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
+          nextH = '<button type="button" class="mrow tap off mystery" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + lk + '</span><span class="mtx"><b>???</b><span>' + esc(msClue(m).charAt(0).toUpperCase() + msClue(m).slice(1)) + '</span>' +
             '<span class="mbar" role="img" aria-label="' + Math.round(pc * 100) + '% of the way"><i style="width:' + (pc * 100).toFixed(1) + '%"></i></span>' +
             '<span><b class="num">' + Math.round(pc * 100) + '%</b> · ' + fmtOf(g[2], m[2]) + ' · <span class="nw">' + fmtMass(m[2] - g[2]) + ' to go</span>' + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="rt">' + I.fwd + '</span></button>'; return; }
-        h += '<button type="button" class="mrow tap' + (u ? '' : ' off') + '" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="rt">' + I.fwd + '</span></button>';
+        done.push({ d: u, kg: m[2], h: '<button type="button" class="mrow tap' + (u ? '' : ' off') + '" data-act="openAch" data-v="' + esc(m[0]) + '"><span class="mtick">' + (u ? I.stack : lk) + '</span><span class="mtx"><b>' + esc(m[0]) + '</b>' + whatLine(m[0]) + '<span>' + (u ? unlockLine(m, st) : fmtMass(m[2] - g[2]) + ' to go') + '</span></span><span class="mw num">' + fmtMass(m[2]) + '</span><span class="rt">' + I.fwd + '</span></button>' });
       });
-      var left = ms.length - got - 1; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
-      h += '</div></section>';
+      var left = ms.length - got - 1; if (left > 0) moreH = '<p class="hint mmore">…and ' + left + ' more after that, each heavier</p>';
+      h += msOrder(nextH, moreH, done) + '</div></section>';
     });
     return h;
   }
@@ -2681,14 +2686,14 @@
   // ----- What a session unlocked: one card, on the done screen and on the session's page -----
   function achCard(w, st, link) {
     var got = sessionUnlocks(w, st), pas = sessionNewOnLifts(w, st); if (!got.length && !pas.length) return '';
-    var row = function (ic, soft, title, sub, name) {
+    var row = function (ic, soft, title, sub, name, exId) {
       var inner = '<span class="ic' + (soft ? ' soft' : '') + '">' + I[ic] + '</span><span class="t"><b>' + esc(title) + '</b><span>' + sub + '</span></span>';
-      return link && name ? '<button type="button" class="arow" data-act="openAch" data-v="' + esc(name) + '">' + inner + '<span class="rt">' + I.fwd + '</span></button>' : '<div class="arow">' + inner + '</div>';
+      return link && name ? '<button type="button" class="arow" data-act="openAch" data-v="' + esc(name) + '"' + (exId ? ' data-ex="' + esc(exId) + '"' : '') + '>' + inner + '<span class="rt">' + I.fwd + '</span></button>' : '<div class="arow">' + inner + '</div>';
     };
     var h = '<section class="card"><div class="mhead"><h2 class="section-title">Achievements</h2><span class="hint">' + (w.date === todayISO() ? 'today' : 'this session') + '</span></div><div class="unl alist">';
-    got.forEach(function (u) { h += row(u.ic, false, u.title, esc(u.line), u.tag ? u.unit : null); });
+    got.forEach(function (u) { h += row(u.ic, false, u.title, esc(u.line), u.tag ? u.unit : null, u.exId); });
     if (pas.length) h += '<p class="lbl asub">New on these lifts</p>' + pas.map(function (q) { // one row per lift, every object as a chip, heaviest first
-      var x = st.EX[q.ex], show = 5, chip = function (m, k) { var n = esc(msShort(m[0], true)); return link ? '<button type="button" class="chip' + (k >= show ? ' more' : '') + '" data-act="openAch" data-v="' + esc(m[0]) + '">' + n + '<i class="cv" aria-hidden="true">›</i></button>' : '<span class="chip' + (k >= show ? ' more' : '') + '">' + n + '</span>'; };
+      var x = st.EX[q.ex], show = 5, chip = function (m, k) { var n = esc(msShort(m[0], true)); return link ? '<button type="button" class="chip' + (k >= show ? ' more' : '') + '" data-act="openAch" data-v="' + esc(m[0]) + '" data-ex="' + esc(q.ex) + '">' + n + '<i class="cv" aria-hidden="true">›</i></button>' : '<span class="chip' + (k >= show ? ' more' : '') + '">' + n + '</span>'; };
       return '<div class="arow lrow3"><span class="ic soft">' + I.barbell + '</span><span class="t"><b>' + esc(x.name) + '</b><span>' + esc(repWt(x, q.g.s)) + ' · already earned on other lifts</span>' +
         '<span class="chips">' + q.items.map(chip).join('') + (q.items.length > show ? '<button type="button" class="chip morebtn" data-act="chipsMore">+' + (q.items.length - show) + ' more</button>' : '') + '</span></span></div>';
     }).join('');
@@ -3288,7 +3293,7 @@
       var b = st.unlockBy[m[0]]; if (st.unlock[m[0]] !== w.date || !mine(b)) return;
       var bx = m[1] === 'Rep' && b.ex && st.EX[b.ex], first = st.ws[0], tier = 'Total';
       if (bx) { var nl = LIFT_MS[LIFT_MS.indexOf(m) + 1];
-        out.push({ ic: 'barbell', tag: 'Lift', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · ' + bx.name, lead: liftLead(bx.name), title: m[0], facts: [[msShort(m[0], true), kgTxt(m[2] * 1000)], ['Your rep', repWt(bx, b.s)]], sub: '', next: nl ? 'Next on ' + bx.name.toLowerCase() + ': ' + msClue(nl) + ', at ' + fmtMass(nl[2]) + '.' : '', nt: nl && nl[0], line: 'Lift · ' + liftSay(bx.name, m, true) + ' · ' + repWt(bx, b.s), ex: bx.name });
+        out.push({ ic: 'barbell', tag: 'Lift', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · ' + bx.name, lead: liftLead(bx.name), title: m[0], facts: [[msShort(m[0], true), kgTxt(m[2] * 1000)], ['Your rep', repWt(bx, b.s)]], sub: '', next: nl ? 'Next on ' + bx.name.toLowerCase() + ': ' + msClue(nl) + ', at ' + fmtMass(nl[2]) + '.' : '', nt: nl && nl[0], line: 'Lift · ' + liftSay(bx.name, m, true) + ' · ' + repWt(bx, b.s), ex: bx.name, exId: b.ex });
         return; }
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
       out.push({ ic: 'stack', tag: 'Total', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · Total lifted', ex: 'Total lifted' + (first ? ' since ' + fmtShort(first.date) : ''), lead: 'You’ve now lifted more than', title: m[0], facts: [[msShort(m[0], true), fmtMass(m[2])], ['Your total', fmtMass(st.total)]], sub: '', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: 'Total · ' + fmtMass(m[2]) + (first ? ' lifted since ' + fmtShort(first.date) : '') });
@@ -3309,11 +3314,106 @@
     out.forEach(function (u) { if (u.nt && got[u.nt]) u.next = ''; }); // don't point to the next one when this session got that too
     return out;
   }
+  // An achievement's card, opened from any list after the session: the same card as the end-of-session pop-up, told in the past
+  var achView = null; // { name, ex } while a card is open
+  function achCardData(name, exId, st) {
+    var m = MILESTONES.filter(function (q) { return q[0] === name; })[0]; if (!m || !st.unlock[name]) return null;
+    var first = st.ws[0], who = (S.profile && S.profile.name) || 'You';
+    if (m[1] === 'Rep') {
+      var g = exId && st.lift[exId] && st.lift[exId].got[name], b = st.unlockBy[name], ex = g ? exId : b.ex, w = g ? g.w : b.w, s = g ? g.s : b.s, bx = st.EX[ex];
+      var did = Object.keys(st.lift).filter(function (id) { return st.lift[id].got[name]; }).length, verb = liftVerb(bx.name) || 'repped';
+      return { name: name, ic: 'barbell', tag: 'Lift', unit: name, what: MS_WHAT[name] || '', ex: bx.name, exId: ex, title: name,
+        lead: 'You ' + verb, shareLead: who + ' ' + verb, when: fmtDay(w.date, true) + (w.label ? ' · ' + w.label : ''),
+        facts: [[msShort(name, true), kgTxt(m[2] * 1000)], ['Your rep', repWt(bx, s)]], shareFacts: [[msShort(name, true), kgTxt(m[2] * 1000)], [who === 'You' ? 'Your rep' : who + '’s rep', repWt(bx, s)]],
+        more: did > 1 ? 'See all ' + did + ' lifts that did it' : 'See the lift that did it' };
+    }
+    var b2 = st.unlockBy[name], tot = 0, then = 0; st.ws.forEach(function (w) { tot += sessKg(w, st.EX) / 1000; if (w === b2.w) then = tot; });
+    return { name: name, ic: 'stack', tag: 'Total', unit: name, what: MS_WHAT[name] || '', ex: 'Total lifted' + (first ? ' since ' + fmtShort(first.date) : ''), title: name,
+      lead: 'You lifted more than', shareLead: who + ' lifted more than', when: 'Passed ' + fmtDay(b2.w.date, true) + (b2.w.label ? ' · ' + b2.w.label : ''),
+      facts: [[msShort(name, true), fmtMass(m[2])], ['Your total then', fmtMass(then)]], shareFacts: [[msShort(name, true), fmtMass(m[2])], [who === 'You' ? 'Your total' : who + '’s total', fmtMass(then)]],
+      more: 'See the session that did it' };
+  }
+  function shareBtn(name, exId) { return '<button type="button" class="x sh" data-act="shareAch" data-v="' + esc(name) + '"' + (exId ? ' data-ex="' + esc(exId) + '"' : '') + ' aria-label="Share as an image">' + I.share + '</button>'; }
+  function achOverlay(st) {
+    var u = achView && achCardData(achView.name, achView.ex, st); if (!u) { achView = null; return ''; }
+    var un = isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit);
+    return '<div class="reveal one" data-act="achClose" role="dialog" aria-modal="true" aria-label="' + esc(u.tag) + ' achievement"><div class="rc ach" data-act="noop">' + shareBtn(u.name, u.exId) + '<button type="button" class="x" data-act="achClose" aria-label="Close">✕</button>' +
+      '<div class="badgei t-' + u.tag.toLowerCase() + '">' + I[u.ic] + '<b>' + esc(u.tag) + '</b></div><span class="ex">' + esc(u.ex) + '</span>' +
+      '<h2>' + esc(u.lead) + (/ /.test(u.title) ? ' ' : ' ') + '<em>' + esc(msName(u.title)) + '</em></h2>' + (u.what ? '<p class="what">' + esc(u.what) + '</p>' : '') +
+      '<div class="facts">' + u.facts.map(function (f) { return '<span><i>' + esc(f[0]) + '</i><b class="num">' + esc(f[1]) + '</b></span>'; }).join('') + '</div>' +
+      '<p class="when">' + esc(u.when) + '</p>' +
+      (S.ui.allUnit === u.unit ? '<p class="ulink">✓ Trophies counts in ' + esc(un) + '</p>' : '<button type="button" class="ulink" data-act="useUnit" data-v="' + esc(u.unit) + '">Count in ' + esc(un) + ' ›</button>') +
+      '<button type="button" class="ulink more" data-act="achMore" data-v="' + esc(u.name) + '">' + esc(u.more) + ' ›</button></div>' +
+      '<button type="button" class="btn" data-act="achClose">Done</button></div>';
+  }
+  // The shared image: the card drawn afresh at 4:5 in the app's own colours (light or dark, as set), your name in place of "you"
+  function achCanvas(u) {
+    var W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var c = cv.getContext('2d'), css = getComputedStyle(document.documentElement), v = function (k, d) { return (css.getPropertyValue(k) || '').trim() || d; };
+    var BG = v('--bg', '#121214'), SURF = v('--surface', '#1c1c20'), RAISED = v('--raised', '#26262b'), LINE = v('--line', '#2e2e34'), TEXT = v('--text', '#f2f1f5'), SOFT = v('--soft', '#b9b7c2'), MUTED = v('--muted', '#8d8a97'), ACC = v('--accent', '#b7a6ff');
+    var rr = function (x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); };
+    var X = 64, Y = 64, CW = W - 128, CH = H - 128 - 84, TINT = v('--tint', RAISED), TINTX = v('--tint-text', TEXT), lift = u.tag === 'Lift';
+    var frame = function () { c.fillStyle = BG; c.fillRect(0, 0, W, H); rr(X, Y, CW, CH, 56); c.fillStyle = SURF; c.fill(); c.lineWidth = 2; c.strokeStyle = LINE; c.stroke(); };
+    var body = function (y) {
+    c.textAlign = 'center'; c.textBaseline = 'alphabetic'; var cx = W / 2;
+    // badge: tinted for Lift, plain for Total, as in the app
+    rr(cx - 120, y, 240, 240, 64); c.fillStyle = lift ? TINT : RAISED; c.fill();
+    if (u._icon) c.drawImage(u._icon, cx - 60, y + 40, 120, 120);
+    c.fillStyle = lift ? TINTX : TEXT; c.font = "700 38px 'Mona Sans'"; if ('letterSpacing' in c) c.letterSpacing = '4px'; c.fillText(u.tag.toUpperCase(), cx, y + 206); if ('letterSpacing' in c) c.letterSpacing = '0px';
+    y += 240 + 74; c.fillStyle = SOFT; c.font = "600 34px 'Mona Sans'"; c.fillText(u.ex, cx, y);
+    // headline: lead in text colour, the name in the accent, lines balanced so the name never sits alone
+    var words = [], lead = u.shareLead.split(' '), nm = msName(u.title).split(' ');
+    lead.forEach(function (t) { words.push({ t: t, a: 0 }); });
+    if (nm.length === 1) words[words.length - 1] = { t: words[words.length - 1].t + ' ', a: 0, glue: nm[0] }; else nm.forEach(function (t) { words.push({ t: t, a: 1 }); });
+    var size = 84, maxW = CW - 120, lines;
+    var lay = function (wd) { var L = [[]], cur = 0; c.font = "700 " + size + "px 'Hubot Sans'"; words.forEach(function (w) { var txt = w.t + (w.glue || ''), ww = c.measureText(txt + ' ').width; if (cur + ww > wd + c.measureText(' ').width && L[L.length - 1].length) { L.push([]); cur = 0; } L[L.length - 1].push(w); cur += ww; }); return L; };
+    for (;;) { lines = lay(maxW); if (lines.length <= 4 || size <= 56) break; size -= 6; }
+    var n0 = lines.length, lo = maxW * 0.5, hi = maxW; while (hi - lo > 4) { var mid = (lo + hi) / 2; if (lay(mid).length > n0) lo = mid; else hi = mid; } lines = lay(hi);
+    var lh = size * 1.08; y += 56 + size * 0.9;
+    lines.forEach(function (L) {
+      var segs = []; L.forEach(function (w, i) { var sp = i < L.length - 1 ? ' ' : ''; segs.push({ t: w.t, col: w.a ? ACC : TEXT }); if (w.glue) segs.push({ t: w.glue, col: ACC }); if (sp) segs.push({ t: ' ', col: TEXT }); });
+      c.font = "700 " + size + "px 'Hubot Sans'"; var tw = segs.reduce(function (s, g) { return s + c.measureText(g.t).width; }, 0), x0 = cx - tw / 2;
+      c.textAlign = 'left'; segs.forEach(function (g) { c.fillStyle = g.col; c.fillText(g.t, x0, y); x0 += c.measureText(g.t).width; }); c.textAlign = 'center'; y += lh;
+    });
+    y += -lh + 84;
+    if (u.what) { c.fillStyle = SOFT; c.font = "500 32px 'Mona Sans'"; var ww = u.what.split(' '), ln = '', out = []; ww.forEach(function (t) { var tt = ln ? ln + ' ' + t : t; if (c.measureText(tt).width > maxW && ln) { out.push(ln); ln = t; } else ln = tt; }); out.push(ln); out.forEach(function (l) { c.fillText(l, cx, y); y += 42; }); }
+    // two tiles
+    y += 26; var tw2 = (CW - 120 - 24) / 2;
+    u.shareFacts.forEach(function (f, i) {
+      var tx = X + 60 + i * (tw2 + 24); rr(tx, y, tw2, 176, 32); c.fillStyle = RAISED; c.fill();
+      c.fillStyle = SOFT; c.font = "500 32px 'Mona Sans'"; var lab = f[0]; while (c.measureText(lab).width > tw2 - 48 && lab.length > 4) lab = lab.slice(0, -2); if (lab !== f[0]) lab = lab.replace(/\s*\S?$/, '') + '…';
+      c.fillText(lab, tx + tw2 / 2, y + 62); c.fillStyle = TEXT; c.font = "700 60px 'Hubot Sans'"; c.fillText(f[1], tx + tw2 / 2, y + 136);
+    });
+    y += 176 + 70; c.fillStyle = MUTED; c.font = "500 32px 'Mona Sans'"; c.fillText(u.when, cx, y);
+    return y;
+    };
+    // lay it out once to measure, then draw it centred in the card
+    var top0 = Y + 96, avail = CH - 96 * 2; frame(); var hgt = body(top0) - top0, s = Math.min(1, avail / hgt), off = (avail - hgt * s) / 2;
+    frame(); c.save(); c.translate(W / 2, top0 + off); c.scale(s, s); c.translate(-W / 2, -top0); body(top0); c.restore(); var cx = W / 2; // a long headline shrinks the whole card's content to fit, centred
+    // signature under the card
+    var fy = H - 64 - 26; if (ICON_IMG.complete && ICON_IMG.naturalWidth) { c.save(); rr(cx - 118, fy - 34, 48, 48, 12); c.clip(); c.drawImage(ICON_IMG, cx - 118, fy - 34, 48, 48); c.restore(); }
+    c.textAlign = 'left'; c.fillStyle = SOFT; c.font = "700 34px 'Hubot Sans'"; c.fillText('Terrapin', cx - 56, fy + 2);
+    return cv;
+  }
+  function iconImage(svg, col) {
+    return new Promise(function (ok) {
+      var img = new Image(), s = svg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" fill="none" stroke="' + col + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" ');
+      img.onload = function () { ok(img); }; img.onerror = function () { ok(null); }; img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+    });
+  }
+  function achImage(name, exId) { // a promise of the canvas, fonts and icon loaded first
+    var u = achCardData(name, exId, gymStats()); if (!u) return Promise.resolve(null);
+    var cs0 = getComputedStyle(document.documentElement), col = ((u.tag === 'Lift' ? cs0.getPropertyValue('--tint-text') : '') || cs0.getPropertyValue('--text') || '#fff').trim();
+    var ready = [iconImage(I[u.ic], col).then(function (im) { u._icon = im; }), ICON_IMG.decode ? ICON_IMG.decode().catch(function () {}) : null];
+    if (document.fonts && document.fonts.load) ready.push(document.fonts.load("700 84px 'Hubot Sans'"), document.fonts.load("500 32px 'Mona Sans'"), document.fonts.load("600 34px 'Mona Sans'"), document.fonts.load("700 38px 'Mona Sans'"));
+    return Promise.all(ready).then(function () { return achCanvas(u); }, function () { return achCanvas(u); });
+  }
+  window.__achImage = function (name, exId) { return achImage(name, exId).then(function (cv) { return cv && cv.toDataURL('image/png'); }); }; // used by the tests
   function revealCard(list, i) {
     var u = list[i];
     if (u.tag) { // achievements: LIFT or TOTAL inside the icon; "You just squatted Blastoise", balanced so the name never sits alone
       var un = u.unit && (isGroup(u.unit) ? msName(u.unit) : unitNoun(u.unit));
-      return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Achievement unlocked"><div class="rc ach"><button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
+      return '<div class="reveal" data-act="revealNext" role="dialog" aria-modal="true" aria-label="Achievement unlocked"><div class="rc ach">' + shareBtn(u.unit, u.exId) + '<button type="button" class="x" data-act="revealClose" aria-label="Close">✕</button>' +
         '<div class="badgei t-' + u.tag.toLowerCase() + '">' + I[u.ic] + '<b>' + esc(u.tag) + '</b></div><span class="ex">' + esc(u.ex || '') + '</span>' +
         '<h2>' + esc(u.lead) + (/ /.test(u.title) ? ' ' : '\u00a0') + '<em>' + esc(msName(u.title)) + '</em></h2>' + (u.what ? '<p class="what">' + esc(u.what) + '</p>' : '') +
         '<div class="facts">' + u.facts.map(function (f) { return '<span><i>' + esc(f[0]) + '</i><b class="num">' + esc(f[1]) + '</b></span>'; }).join('') + '</div>' +
@@ -3677,7 +3777,7 @@
     else if (screen === 'plan') app.innerHTML = viewPlanEdit();
     app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : screen === 'plans' || screen === 'plan' ? 'settingsscr planscr' : 'settingsscr');
     var gymOn = screen === 'home' && S.gym && S.ui.section === 'gym';
-    if (screen === 'home') { app.innerHTML = gymOn ? viewGym() : viewHome(); if (!gymOn) drawChart(); }
+    if (screen === 'home') { app.innerHTML = gymOn ? viewGym() + (achView && S.training ? achOverlay(gymStats()) : '') : viewHome(); if (!gymOn) drawChart(); }
     tidyText(app);
     if (S.training && S.training.active) { startTick(); if (gymOn) keepAwake(true); } else stopTick();
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
@@ -3938,7 +4038,21 @@
     openSess: function (el) { gymPush(el.dataset.id); },
     chipsMore: function (el) { var c = el.closest('.chips'); if (c) c.classList.add('open'); el.remove(); },
     openMsTab: function (el) { S.ui.msTab = el.dataset.v; save(); gymPush('milestones'); },
-    openAch: function (el) { gymPush('ach:' + el.dataset.v); },
+    openAch: function (el) { var n = el.dataset.v; if (gymStats().unlock[n]) { achView = { name: n, ex: el.dataset.ex || null }; render(); } else gymPush('ach:' + n); },
+    achClose: function () { achView = null; render(); },
+    achMore: function (el) { achView = null; gymPush('ach:' + el.dataset.v); },
+    noop: function () {},
+    shareAch: function (el) {
+      achImage(el.dataset.v, el.dataset.ex).then(function (cv) {
+        if (!cv) return;
+        cv.toBlob(function (blob) {
+          if (!blob) { toast('Couldn’t make the image', 'err'); return; }
+          var file = new File([blob], 'terrapin-' + el.dataset.v.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') + '.png', { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file] }).catch(function () {});
+          else { var url = URL.createObjectURL(blob), x = document.createElement('a'); x.href = url; x.download = file.name; document.body.appendChild(x); x.click(); x.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000); }
+        }, 'image/png');
+      });
+    },
     closeSess: function () { var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },

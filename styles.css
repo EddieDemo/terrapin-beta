@@ -1212,3 +1212,12 @@ button.chip { cursor: pointer; }
 /* The next locked one: its highlight reaches past the column so its content lines up with the rows above */
 button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .achsum .ach-note { font-size: var(--fs-small); line-height: var(--lh-small); }
+
+/* Achievement cards: share top left, close top right */
+.reveal .rc .x.sh { right: auto; left: 14px; display: grid; place-items: center; color: var(--soft); }
+.reveal .rc .x.sh svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.reveal.one .rc { cursor: default; }
+.reveal .rc p.when { color: var(--muted); font-size: var(--fs-small); margin-top: 6px; }
+.reveal .rc .ulink.more { color: var(--soft); margin-top: -6px; }
+
+.mlist .mnewest { margin: var(--s4) 0 var(--s1); color: var(--muted); }
