@@ -3,8 +3,13 @@
 (function () {
   'use strict';
 
-  var KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
-  var VERSION = '2.46';
+  // The beta copy (eddiedemo.github.io/terrapin-beta) keeps its own data: every GitHub Pages site shares one
+  // browser storage, so the beta must never read or write the real app's. It starts from a copy of it.
+  var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
+  var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
+  var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
+  var VERSION = '2.48';
+  if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
   var ALPHA = 0.1;
@@ -473,7 +478,7 @@
     var sw = '';
     if (S.gym) sw = S.ui.section === 'gym' ? '<button type="button" class="iconbtn" data-act="section" data-v="weight" aria-label="Weight">' + I.scale + '</button>'
       : '<button type="button" class="iconbtn" data-act="section" data-v="gym" aria-label="Gym">' + I.dumbbell + '</button>';
-    return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin</h1>' +
+    return '<header class="head"><h1 class="brand appmark"><img src="icon-192.png" alt="" class="appicon" width="44" height="44">Terrapin' + (IS_BETA ? '<span class="betatag">Beta ' + VERSION + '</span>' : '') + '</h1>' +
       '<div class="head-btns">' + sw + '<button type="button" class="iconbtn" data-act="settings" aria-label="Settings">' + I.gear + '</button></div></header>' + a2hsBanner();
   }
   function viewHome() {
@@ -1460,6 +1465,9 @@
     }
     h += '</section>';
 
+    if (IS_BETA) { var cp = localStorage.getItem(KEY + '.copied');
+      h += '<section class="card betacard"><h2 class="section-title">Beta ' + VERSION + '</h2><p class="hint">This is the test copy. It uses its own copy of your data' + (cp ? ', taken ' + (cp.slice(0, 10) === todayISO() ? 'today' : fmtShort(cp.slice(0, 10))) + ' at ' + hm(cp) : '') + '. Nothing you do here changes the real Terrapin.</p>' +
+        '<button type="button" class="btn secondary" data-act="betaRecopy">Copy my real data in again</button></section>'; }
     h += '<section class="card"><h2 class="section-title">Share &amp; back up</h2><div class="group"><div class="stack">' +
       '<button type="button" class="btn secondary" data-act="share">Share my chart as an image</button>' +
       '<button type="button" class="btn secondary" data-act="export">Back up everything</button>' +
@@ -2670,7 +2678,7 @@
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + weekCard(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
-    if (tab === 'lifts') return h + levelMini(st) + liftsList(st, ws);
+    if (tab === 'lifts') return h + workingCard(st, ws) + levelMini(st) + liftsList(st, ws);
     if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + nextUpCard(st) + bestsCard(st) + viewMilestones(st, true);
     return h + historyList(st, ws, EX);
   }
@@ -2722,6 +2730,134 @@
       var nx = r.cur.i < 4 ? LEVELS[r.cur.i + 1] : null;
       h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><span class="mbar"><i style="width:' + (r.cur.frac * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (nx ? Math.round(r.cur.frac * 100) + '% to ' + nx : levelName(r.cur.i)) + '</span>' + I.fwd + '</button>';
     });
+    return h + '</section>';
+  }
+  // ----- Is it working? Weight trend and strength over the last 4 weeks, read together -----
+  var IW_DAYS = 28;
+  function iwData(st, ws) {
+    var today = dn(todayISO()), from = today - IW_DAYS, p = S.profile || {}, goal = p.goal || 'track';
+    var o = { from: from, today: today, goal: goal, pace: p.pace };
+    // weight: the same 4-week pace the weight screen shows (a line through your weigh-ins that one odd day can't tilt)
+    var m = S.weights.length ? model() : null, inW = S.weights.filter(function (w) { var n = dn(w.d); return n > from && n <= today; }).map(function (w) { return dn(w.d); }).sort(function (x, y) { return x - y; });
+    o.wDays = inW.length ? today - inW[0] : 0; o.wN = inW.length;
+    o.wReady = !!(m && m.kcal != null && o.wDays >= 21 && inW.length >= 8);
+    if (o.wReady) {
+      o.rate = m.ratePerDay * 7;
+      o.wPts = m.sr.filter(function (x) { return x.n > from; }).map(function (x) { return { v: x.t }; });
+      var dir = goal === 'lose' ? -1 : goal === 'gain' ? 1 : 0, x = o.rate * (dir || 1), FLAT = 0.07;
+      if (goal === 'maintain') o.W = Math.abs(o.rate) <= 0.1 ? 'on' : 'away';
+      else if (goal === 'track') o.W = Math.abs(o.rate) < FLAT ? 'flat' : o.rate > 0 ? 'up' : 'down';
+      else o.W = Math.abs(o.rate) < FLAT ? 'flat' : x < 0 ? 'away' : x > p.pace * 1.5 ? 'fast' : 'on';
+    }
+    // strength: each exercise you've done at least twice in the window, latest e1RM against the first
+    var sess = ws.filter(function (w) { var n = dn(w.date); return n > from && n <= today && !w.partial; });
+    o.sN = sess.length;
+    var lifts = [];
+    Object.keys(st.series).forEach(function (id) {
+      var x = st.EX[id]; if (!x || x.hold === 'body') return;
+      var pts = st.series[id].filter(function (q) { var n = dn(q.d); return n > from && n <= today && !q.w.partial; });
+      if (pts.length < 2 || pts[0].d === pts[pts.length - 1].d) return;
+      var a0 = pts[0], z = pts[pts.length - 1], ch = (z.v - a0.v) / a0.v;
+      lifts.push({ id: id, x: x, a: a0, z: z, ch: ch, n: pts.length, k: ch > 0.01 ? 'up' : ch < -0.01 ? 'down' : 'flat' });
+    });
+    lifts.sort(function (u, v) { return v.ch - u.ch; });
+    o.lifts = lifts;
+    o.sReady = sess.length >= 6 && lifts.length >= 3;
+    if (lifts.length) {
+      var cs = lifts.map(function (l) { return l.ch; }).sort(function (u, v) { return u - v; }), k = cs.length >> 1;
+      o.typ = cs.length % 2 ? cs[k] : (cs[k - 1] + cs[k]) / 2;
+      o.up = lifts.filter(function (l) { return l.k === 'up'; }).length; o.down = lifts.filter(function (l) { return l.k === 'down'; }).length;
+      o.S = o.typ >= 0.01 && o.up > o.down ? 'up' : o.typ <= -0.01 && o.down > o.up ? 'down' : 'flat';
+      // a strength line for the sparkline: the average change so far across these lifts, session by session
+      var base = {}, cur = {}, ids = lifts.map(function (l) { base[l.id] = l.a.v; cur[l.id] = 0; return l.id; });
+      o.sPts = sess.slice().sort(function (u, v) { return u.date < v.date ? -1 : 1; }).map(function (w) {
+        ids.forEach(function (id) { (st.series[id] || []).forEach(function (q) { if (q.w === w) cur[id] = q.v / base[id] - 1; }); });
+        return { v: ids.reduce(function (s2, id) { return s2 + cur[id]; }, 0) / ids.length };
+      });
+    }
+    o.ready = o.sReady && (o.wReady || !S.weights.length);
+    if (o.ready) o.v = iwVerdict(goal, o.wReady ? o.W : null, o.S);
+    return o;
+  }
+  // [tone, verdict, one line]. Tones: good, warn, neutral
+  function iwVerdict(goal, W, Sx) {
+    var T = {
+      gain: {
+        'on up': ['good', 'On track', 'Gaining slowly and getting stronger. This is what building muscle looks like.'],
+        'on flat': ['warn', 'Gaining, but your lifts have stalled', 'Your weight is going up at your pace; your strength isn’t keeping up yet.'],
+        'on down': ['warn', 'Gaining, but getting weaker', 'Your weight is going up while your lifts drop. Worth checking sleep and recovery.'],
+        'fast up': ['warn', 'Gaining faster than planned', 'You’re getting stronger, but gaining quicker than your pace. A slower pace keeps more of it lean.'],
+        'fast flat': ['warn', 'Gaining faster than you’re getting stronger', 'Likely more fat than you want. A slower pace keeps more of it lean.'],
+        'fast down': ['warn', 'Gaining faster than you’re getting stronger', 'Likely more fat than you want, and your lifts are dropping.'],
+        'flat up': ['neutral', 'Getting stronger without gaining', 'Good, but slow for building. Your weight has held still for 4 weeks.'],
+        'flat flat': ['neutral', 'Stalled', 'Weight and lifts both flat. Worth checking sleep, food or how you’re progressing.'],
+        'flat down': ['warn', 'Losing strength', 'Your lifts are dropping while your weight holds still.'],
+        'away up': ['neutral', 'Stronger, but losing weight', 'The lifts are going well, but a gain goal needs your weight going up.'],
+        'away flat': ['warn', 'Losing weight while aiming to gain', 'And your lifts are flat. Probably not eating enough to build.'],
+        'away down': ['warn', 'Losing weight and strength', 'Probably not eating enough to build.']
+      },
+      lose: {
+        'on up': ['good', 'On track', 'Losing at your pace and getting stronger.'],
+        'on flat': ['good', 'On track', 'Losing at your pace and keeping your strength. That’s the aim.'],
+        'on down': ['warn', 'Losing, but strength is slipping', 'You’re on pace, but your lifts are dropping. A slower pace can help keep them.'],
+        'fast up': ['warn', 'Losing faster than planned', 'Your lifts are holding up for now. A gentler pace is easier to keep up.'],
+        'fast flat': ['warn', 'Losing faster than planned', 'Your lifts are holding up for now. A gentler pace is easier to keep up.'],
+        'fast down': ['warn', 'Losing too fast: strength is slipping', 'A gentler pace can help you keep your strength.'],
+        'flat up': ['neutral', 'Getting stronger, weight steady', 'Good for strength, but slow for your weight goal.'],
+        'flat flat': ['neutral', 'Stalled', 'Weight and lifts both flat. Worth checking food, sleep or how you’re progressing.'],
+        'flat down': ['warn', 'Losing strength', 'Your lifts are dropping while your weight holds still.'],
+        'away up': ['warn', 'Gaining while aiming to lose', 'Your lifts are going up, though.'],
+        'away flat': ['warn', 'Gaining while aiming to lose', 'And your lifts are flat.'],
+        'away down': ['warn', 'Gaining weight and losing strength', 'Worth checking food, sleep and recovery.']
+      },
+      maintain: {
+        'on up': ['good', 'On track', 'Weight steady and getting stronger.'],
+        'on flat': ['good', 'Holding steady', 'Weight and lifts both steady.'],
+        'on down': ['warn', 'Steady weight, but strength slipping', 'Your lifts are dropping.'],
+        'away up': ['neutral', 'Stronger, but drifting', 'Your lifts are going up, but your weight is moving away from steady.'],
+        'away flat': ['warn', 'Drifting', 'Your weight is moving away from steady.'],
+        'away down': ['warn', 'Drifting and losing strength', 'Worth checking food, sleep and recovery.']
+      }
+    };
+    if (!W || goal === 'track' || !T[goal]) return Sx === 'up' ? ['good', 'Getting stronger', 'Most of your lifts are going up.'] : Sx === 'down' ? ['warn', 'Losing strength', 'Most of your lifts are dropping.'] : ['neutral', 'Lifts holding steady', 'Your lifts have stayed about the same.'];
+    return T[goal][W + ' ' + Sx];
+  }
+  function iwRate(r) { var u = units(), v = u === 'kg' ? r : toLb(r); return (Math.abs(v) < 0.005 ? '' : v > 0 ? '+' : '−') + Math.abs(v).toFixed(2) + ' ' + u + ' a week'; }
+  function iwPct(c) { var v = Math.round(c * 100); return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '%'; }
+  function iwSpark(pts, zero, minR) { // minR: the least change the line's height stands for, so a flat few weeks looks flat
+    if (!pts || pts.length < 2) return '';
+    var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs.concat(zero ? [0] : [])), hi = Math.max.apply(null, vs.concat(zero ? [0] : [])), r = hi - lo;
+    if (r < minR) { lo -= (minR - r) / 2; r = minR; }
+    var X = function (i) { return (2 + i / (vs.length - 1) * 76).toFixed(1); }, Y = function (v) { return (25 - (v - lo) / r * 22).toFixed(1); };
+    var d = vs.map(function (v, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join('');
+    return '<svg class="spark iw-sp" viewBox="0 0 80 28" aria-hidden="true">' + (zero ? '<line x1="2" x2="78" y1="' + Y(0) + '" y2="' + Y(0) + '"/>' : '') + '<path d="' + d + '"/><circle cx="78" cy="' + Y(vs[vs.length - 1]) + '" r="2.5"/></svg>';
+  }
+  function workingCard(st, ws) {
+    var o = iwData(st, ws), p = S.profile || {};
+    var h = '<section class="card iw"><div class="mhead"><h2 class="section-title">Is it working?</h2><span class="hint">Last 4 weeks</span></div>';
+    if (!o.ready) {
+      var needW = S.weights.length && !o.wReady, needS = !o.sReady;
+      var days = Math.max(needW ? 21 - o.wDays : 0, needS ? Math.ceil((6 - o.sN) / 3 * 7) : 0, 1);
+      h += '<div class="iw-v"><b>Not enough to go on yet</b><p class="hint">Check back in about ' + (days <= 9 ? 'a week' : Math.round(days / 7) + ' weeks') + '. It needs 3 weeks of weigh-ins and 6 sessions to tell a real change from a good or bad day.</p></div>';
+      h += '<div class="iw-need"><span>Weigh-ins</span><span class="mbar"><i style="width:' + Math.min(100, o.wDays / 21 * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (o.wReady ? 'Ready' : Math.min(o.wDays, 21) + ' of 21 days') + '</span>' +
+        '<span>Sessions</span><span class="mbar"><i style="width:' + Math.min(100, o.sN / 6 * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (o.sReady ? 'Ready' : Math.min(o.sN, 6) + ' of 6') + '</span></div>';
+      return h + '</section>';
+    }
+    var v = o.v, open = !!S.ui.iwOpen;
+    h += '<div class="iw-v ' + v[0] + '"><b><i class="sd ' + (v[0] === 'good' ? 'in' : v[0] === 'warn' ? 'fast' : '') + '" aria-hidden="true"></i>' + v[1] + '</b><p>' + v[2] + '</p></div>';
+    if (o.wReady) {
+      var paceLine = o.goal === 'gain' || o.goal === 'lose' ? 'aim ' + (o.goal === 'gain' ? '+' : '−') + fmtPace(p.pace).replace('/wk', '') : o.goal === 'maintain' ? 'aiming to stay steady' : 'just tracking';
+      var wTag = { on: o.goal === 'maintain' ? 'steady' : 'on pace', fast: 'too fast', flat: 'flat', away: o.goal === 'maintain' ? 'drifting' : 'the wrong way', up: 'rising', down: 'falling' }[o.W];
+      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b><span class="hint"><span class="iw-tag ' + (o.W === 'on' ? 'in' : o.W === 'fast' || o.W === 'away' ? 'fast' : '') + '">' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + '</span> · ' + paceLine + '</span></span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
+    }
+    var fl = o.lifts.length - o.up - o.down, lab = o.lifts.length + ' lifts: ' + [[o.up, 'rising'], [fl, 'flat'], [o.down, 'falling']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ');
+    if (o.up === o.lifts.length || fl === o.lifts.length) lab = 'All ' + o.lifts.length + ' lifts ' + (o.up ? 'rising' : 'flat');
+    h += '<button type="button" class="iw-row" data-act="iwOpen" aria-expanded="' + open + '"><span class="iw-l"><span class="hint">Strength</span><b class="num">Typical lift ' + iwPct(o.typ) + '</b><span class="hint">' + lab + '</span></span>' + iwSpark(o.sPts, true, 0.12) + '<i class="cv' + (open ? ' up' : '') + '">' + I.fwd + '</i></button>';
+    if (open) {
+      h += '<div class="iw-lifts">' + o.lifts.map(function (l) {
+        return '<button type="button" class="iw-lift" data-act="openEx" data-id="' + esc(l.id) + '"><span class="n">' + esc(l.x.name) + '</span><span class="hint num">' + f1(l.a.v) + ' → ' + f1(l.z.v) + ' kg</span><b class="num ' + l.k + '">' + iwPct(l.ch) + '</b></button>';
+      }).join('') + '<p class="hint">Estimated one-rep max, first time against latest time in the last 4 weeks. Bodyweight moves and anything done only once are left out.</p></div>';
+    }
     return h + '</section>';
   }
   function liftsList(st, ws) {
@@ -3496,6 +3632,11 @@
     setGym: function () { captureSetup(); form.gym = !form.gym; render(); var b = document.querySelector('.optin'); if (b) b.focus({ preventScroll: true }); },
     startSess: function (el) { startSession(el.dataset.v); },
     plans: function () { go('plans'); },
+    betaRecopy: function () {
+      sheet('Copy your real data in again?', '<p class="rs-line">Replaces everything in this beta with a fresh copy of your real Terrapin data. Your real data isn’t changed.</p>', { ok: 'Copy it in', onOk: function () {
+        try { var live = localStorage.getItem(LIVE_KEY); if (!live) { toast('No real data found on this phone', 'err'); return; } localStorage.setItem(KEY, live); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } catch (e) { toast('Couldn’t copy it', 'err'); return; }
+        S = load(); form = null; gymOpen = null; applyTheme(); go(chooseScreen()); toast('Fresh copy of your real data', 'ok'); } });
+    },
     undoRestore: function () {
       var u = undoInfo(); if (!u) return;
       var when = (u.at.slice(0, 10) === todayISO() ? 'today' : fmtShort(u.at.slice(0, 10))) + ' at ' + hm(u.at);
@@ -3702,6 +3843,7 @@
     gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
     histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
     openEx: function (el) { gymPush('ex:' + el.dataset.id); },
+    iwOpen: function () { S.ui.iwOpen = !S.ui.iwOpen; save(); render(); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },
     pickEx: function () {
       var st = gymStats(), o = exOrder(st), cur = strengthEx(st);
