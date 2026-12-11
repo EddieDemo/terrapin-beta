@@ -1305,3 +1305,8 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .pg-key .k-wh { width: 14px; height: 7px; border: 2px solid; border-top: none; border-bottom: none; opacity: .7; background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat; }
 .pg-key .k-band { width: 14px; height: 9px; border-radius: 3px; background: color-mix(in oklab, var(--steady) 30%, transparent); }
 .pg-key .pg-how { margin-left: auto; font-size: 0.75rem; height: auto; padding: 0; }
+
+/* Scrubbable strength charts */
+.sc-ro { margin-bottom: calc(var(--s1) * -1); }
+.gchart .sc-line { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+.gchart .sc-dot { fill: none; stroke: var(--accent); stroke-width: 2; }

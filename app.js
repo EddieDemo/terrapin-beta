@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.58';
+  var VERSION = '2.59';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2149,7 +2149,10 @@
     var last = function (id) { return st.series[id][st.series[id].length - 1].d; };
     return o.reduce(function (a, id) { var la = st.series[a].length, li = st.series[id].length; return li > la || (li === la && last(id) > last(a)) ? id : a; }, o[0]);
   }
-  function strengthChart(pts, rel, bands, endLab) {
+  // Strength-style charts can be scrubbed: each chart registers its points here while the page is built, and bindScrubs() wires them up after render
+  var SC = {}, scN = 0;
+  function scIdle() { return 'Touch and drag the chart to see each point'; }
+  function strengthChart(pts, rel, bands, endLab, tip) {
     var W = 326, H = 170, PL = 6, PR = 34, PT = 22, PB = 24, FS = 12, fmtV = rel ? function (v) { return numFmt(v) + '×'; } : numFmt;
     var x0 = dn(pts[0].d), x1 = dn(pts[pts.length - 1].d), single = x1 === x0;
     var vs = pts.map(function (p) { return p.v; }), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
@@ -2175,8 +2178,33 @@
     if (pts.length > 1) s += '<path d="' + pts.map(function (p, i) { return (i ? 'L' : 'M') + X(p.d).toFixed(1) + ' ' + Y(p.v).toFixed(1); }).join('') + '" class="gline"/>';
     pts.forEach(function (p) { s += '<circle cx="' + X(p.d).toFixed(1) + '" cy="' + Y(p.v).toFixed(1) + '" r="' + (p.pr ? 5 : 4) + '" class="' + (p.pr ? 'dot pr' : 'dot') + '"/>'; });
     var L = pts[pts.length - 1], lx = X(L.d), anchor = single ? 'middle' : 'end';
-    s += '<text x="' + (single ? lx : lx - 8).toFixed(1) + '" y="' + (Y(L.v) - 11).toFixed(1) + '" text-anchor="' + anchor + '" class="lab" style="font-size:' + (FS + 1) + 'px">' + (endLab ? endLab(L.v) : rel ? x2(L.v) : f1(L.v) + ' kg') + '</text>';
-    return s + '</svg>';
+    s += '<text x="' + (single ? lx : lx - 8).toFixed(1) + '" y="' + (Y(L.v) - 11).toFixed(1) + '" text-anchor="' + anchor + '" class="lab sc-end" style="font-size:' + (FS + 1) + 'px">' + (endLab ? endLab(L.v) : rel ? x2(L.v) : f1(L.v) + ' kg') + '</text>';
+    // scrubbing: a guide line and a ring on the nearest point, with its details in the readout above the chart
+    var id = 'sc' + (++scN);
+    tip = tip || function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>' + (rel ? '<b class="num">' + x2(p.v) + '</b> bodyweight' : 'e1RM <b class="num">' + f1(p.v) + ' kg</b>') + '</span>' + (p.s ? '<span class="num">' + numFmt(p.s.w) + ' kg × ' + p.s.r + '</span>' : ''); };
+    SC[id] = { W: W, top: PT - 6, bot: H - PB, pts: pts.map(function (p) { return { x: X(p.d), y: Y(p.v), html: tip(p) }; }) };
+    s += '<g class="sc-g" style="display:none;pointer-events:none"><path class="sc-line" d=""/><circle class="sc-dot" r="7"/></g>' +
+      '<rect class="sc-hit" x="0" y="0" width="' + W + '" height="' + (H - PB + 6) + '" fill="transparent" style="touch-action:pan-y;cursor:crosshair"/>';
+    return '<div class="readout sc-ro" id="' + id + '-ro">' + scIdle() + '</div>' + s.replace('<svg class="gchart"', '<svg class="gchart" data-sc="' + id + '"') + '</svg>';
+  }
+  function bindScrubs() {
+    document.querySelectorAll('svg[data-sc]').forEach(function (svg) {
+      var C = SC[svg.getAttribute('data-sc')], hit = svg.querySelector('.sc-hit'); if (!C || !hit || hit.dataset.bound) return;
+      hit.dataset.bound = '1';
+      var g = svg.querySelector('.sc-g'), line = svg.querySelector('.sc-line'), dot = svg.querySelector('.sc-dot'), end = svg.querySelector('.sc-end'), ro = document.getElementById(svg.getAttribute('data-sc') + '-ro'), t;
+      function show(e) {
+        var r = svg.getBoundingClientRect(), vx = (e.clientX - r.left) / r.width * C.W, best = null, bd = 1e9;
+        C.pts.forEach(function (p) { var d = Math.abs(p.x - vx); if (d < bd) { bd = d; best = p; } });
+        if (!best) return;
+        line.setAttribute('d', 'M' + best.x.toFixed(1) + ' ' + C.top + 'V' + C.bot); dot.setAttribute('cx', best.x); dot.setAttribute('cy', best.y);
+        g.style.display = ''; if (end) end.style.display = 'none';
+        clearTimeout(t); if (ro) { ro.classList.add('on'); ro.innerHTML = best.html; }
+      }
+      function hide() { g.style.display = 'none'; if (end) end.style.display = ''; t = setTimeout(function () { if (ro) { ro.classList.remove('on'); ro.textContent = scIdle(); } }, 1500); }
+      hit.addEventListener('pointerdown', show);
+      hit.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse' || e.buttons || e.pressure > 0) show(e); });
+      hit.addEventListener('pointerup', hide); hit.addEventListener('pointercancel', hide); hit.addEventListener('pointerleave', hide);
+    });
   }
   function strengthCard(st, fixed) {
     var id = fixed && st.series[fixed] ? fixed : fixed ? null : strengthEx(st); if (!id) return '';
@@ -2190,10 +2218,10 @@
     var big0 = bigOf(id, x), nowBw = bwNow(), stBands = bw && big0 && stdOn() && nowBw ? stdAt(big0, nowBw).map(function (t, k) { return [t / nowBw, LEVELS[k]]; }) : null;
     if (bw) h += '<div class="gstat"><div class="gstat-line"><b class="num">' + x2(best.v) + '</b><span class="u">bodyweight, e1RM</span>' + (pts.length > 1 && ch > 0.005 ? '<span class="up num">↑ ' + x2(ch) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
       '<p class="hint">' + f1(best.kg) + ' kg at a bodyweight of ' + f1(best.bw) + ' kg, ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>' +
-      strengthChart(pts, true, stBands) + '<p class="hint gnote">Your e1RM divided by your trend weight on the day.' + (stBands ? ' Shaded bands are the strength levels for your weight: Beginner is stronger than 5% of lifters, Novice 20%, Intermediate 50%. They shift a little as your weight changes.' : ' While you’re gaining weight on purpose, this can stay flat even as the kilos go up.') + '</p></section>';
+      strengthChart(pts, true, stBands, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span><b class="num">' + x2(p.v) + '</b> bodyweight</span><span class="num">' + f1(p.kg) + ' kg at ' + f1(p.bw) + ' kg</span>'; }) + '<p class="hint gnote">Your e1RM divided by your trend weight on the day.' + (stBands ? ' Shaded bands are the strength levels for your weight: Beginner is stronger than 5% of lifters, Novice 20%, Intermediate 50%. They shift a little as your weight changes.' : ' While you’re gaining weight on purpose, this can stay flat even as the kilos go up.') + '</p></section>';
     else h += '<div class="gstat"><div class="gstat-line"><b class="num">' + f1(best.v) + '</b><span class="u">kg e1RM' + (x.hold === 'pair' ? ', each' : '') + '</span>' + (pts.length > 1 && ch > 0.05 ? '<span class="up num">↑ ' + f1(ch) + ' kg since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
       '<p class="hint">Best set ' + numFmt(best.s.w) + ' kg × ' + best.s.r + ' on ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>' +
-      strengthChart(pts) + '<p class="hint gnote">Estimated one-rep max: what your best set says you could lift once. Filled dots are personal records.</p></section>';
+      strengthChart(pts, false, null, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>e1RM <b class="num">' + f1(p.v) + ' kg' + (x.hold === 'pair' ? ' each' : '') + '</b></span>' + (p.s ? '<span class="num">' + numFmt(p.s.w) + ' kg × ' + p.s.r + '</span>' : ''); }) + '<p class="hint gnote">Estimated one-rep max: what your best set says you could lift once. Filled dots are personal records.</p></section>';
     return h;
   }
   // ----- Volume: tonnes lifted per session, week, cycle (one pass A→C), month or year -----
@@ -2938,12 +2966,12 @@
     var D = dotsSeries(st), sex = dotsSex(), pts = D.pts.filter(function (p) { return p.v != null; }), kg = S.ui.dotsUnit === 'kg';
     var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">Big three</span><h1 class="title">Estimated DOTS</h1></div></header>';
     if (!pts.length) return h + '<section class="card"><p class="hint">Not enough data yet: log all three lifts within 4 weeks, with weigh-ins around them.</p></section>';
-    var run = 0, cp = pts.map(function (p) { var v = kg ? p.tot : p.v, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: v, pr: pr }; });
+    var run = 0, cp = pts.map(function (p) { var v = kg ? p.tot : p.v, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: v, pr: pr, src: p }; });
     var last = pts[pts.length - 1], first = pts[0];
     h += '<section class="card"><div class="mhead"><h2 class="section-title">' + (kg ? 'Big-three total' : 'Strength for your size') + '</h2><div class="unitsw" role="group" aria-label="Show"><button type="button" class="' + (kg ? '' : 'on') + '" aria-pressed="' + !kg + '" data-act="dotsUnit" data-v="dots">DOTS</button><button type="button" class="' + (kg ? 'on' : '') + '" aria-pressed="' + kg + '" data-act="dotsUnit" data-v="kg">Total kg</button></div></div>' +
       '<div class="gstat"><div class="gstat-line"><b class="num">' + (kg ? numFmt(Math.round(last.tot)) : '≈' + Math.round(last.v)) + '</b><span class="u">' + (kg ? 'kg, e1RM total' : 'estimated DOTS') + '</span>' +
       (pts.length > 1 ? (function () { var c = kg ? last.tot - first.tot : last.v - first.v; return Math.abs(c) >= 0.5 ? '<span class="' + (c > 0 ? 'up' : 'dn') + ' num">' + (c > 0 ? '↑ ' : '↓ ') + Math.round(Math.abs(c)) + (kg ? ' kg' : '') + ' since ' + fmtShort(first.d) + '</span>' : ''; })() : '') + '</div>' +
-      '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return '≈' + Math.round(v); }) +
+      '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return '≈' + Math.round(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + '</b>' + (kg ? '<span>Total <b class="num">' + numFmt(Math.round(q.tot)) + ' kg</b></span><span class="num">≈' + Math.round(q.v) + ' DOTS</span>' : '<span><b class="num">≈' + Math.round(q.v) + '</b> DOTS</span><span class="num">' + numFmt(Math.round(q.tot)) + ' kg at ' + f1(q.bw) + ' kg</span>'); }) +
       '<p class="hint gnote">' + (kg ? 'Your best e1RMs added together. Your weight isn’t taken into account here; switch to DOTS to see strength for your size.' : 'Each point uses your best e1RM for each lift over the 4 weeks to that day, scored against your trend weight. While you gain weight, DOTS rises more slowly than your total: that gap is size, not lost strength.') + '</p></section>';
     // what it's made of, today
     h += '<section class="card"><h2 class="section-title">Your latest score is made of</h2><div class="dparts">' + ['squat', 'bench', 'deadlift'].map(function (k) {
@@ -4030,7 +4058,7 @@
     app.className = 'app ' + (screen === 'home' ? 'home' : screen === 'prompt' ? 'promptscr' : screen === 'setup' ? 'setupscr' : screen === 'plans' || screen === 'plan' ? 'settingsscr planscr' : 'settingsscr');
     var gymOn = screen === 'home' && S.gym && S.ui.section === 'gym';
     if (screen === 'home') { app.innerHTML = gymOn ? viewGym() + (achView && S.training ? achOverlay(gymStats()) : '') : viewHome(); if (!gymOn) drawChart(); }
-    tidyText(app);
+    tidyText(app); bindScrubs();
     if (S.training && S.training.active) { startTick(); if (gymOn) keepAwake(true); } else stopTick();
     if (gymOn && !achView && !(S.training && S.training.active)) askLifts();
     if (screen === 'prompt') setTimeout(function () { var i = document.getElementById(units() === 'st' ? 'tw-st' : 'tw'); if (i) i.focus(); }, 60);
