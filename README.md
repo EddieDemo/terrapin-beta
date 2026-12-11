@@ -22,3 +22,4 @@ Anyone can use the same link. Each person's data stays on their own phone, compl
 - **Sharing progress:** Settings → Share my chart as an image opens the phone's share sheet, so you can send it on WhatsApp.
 - **Updating the app:** upload the changed files over the old ones. Everyone gets the new version next time they open it with signal.
 - **Strength levels:** the Beginner-to-Elite standards come from Strength Level's tables (strengthlevel.com), credited in the app. Fine for personal use; if Terrapin is ever made public, ask them for permission first or switch to standards that are free to use.
+- **Volume:** Gym → Lifts shows tonnes lifted per cycle (one pass through your plan, A to the last session), week, session or month. Your average is up to 6 earlier finished periods. Bodyweight moves count no weight. Each exercise page shows its kg per session.
