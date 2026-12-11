@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.57';
+  var VERSION = '2.58';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2987,7 +2987,7 @@
       var dir = goal === 'lose' ? -1 : goal === 'gain' ? 1 : 0, x = o.rate * (dir || 1), FLAT = 0.07;
       if (goal === 'maintain') o.W = Math.abs(o.rate) <= 0.1 ? 'on' : 'away';
       else if (goal === 'track') o.W = Math.abs(o.rate) < FLAT ? 'flat' : o.rate > 0 ? 'up' : 'down';
-      else o.W = Math.abs(o.rate) < FLAT ? 'flat' : x < 0 ? 'away' : x > p.pace * 1.5 ? 'fast' : 'on';
+      else o.W = Math.abs(o.rate) < FLAT ? 'flat' : x < 0 ? 'away' : paceStatus(o.rate, m, p) === 'fast' ? 'fast' : 'on';
     }
     // strength: each exercise you've done at least twice in the window, latest e1RM against the first
     var sess = ws.filter(function (w) { var n = dn(w.date); return n > from && n <= today && !w.partial; });
@@ -3072,6 +3072,59 @@
     var d = vs.map(function (v, i) { return (i ? 'L' : 'M') + X(i) + ' ' + Y(v); }).join('');
     return '<svg class="spark iw-sp" viewBox="0 0 80 28" aria-hidden="true">' + (zero ? '<line x1="2" x2="78" y1="' + Y(0) + '" y2="' + Y(0) + '"/>' : '') + '<path d="' + d + '"/><circle cx="78" cy="' + Y(vs[vs.length - 1]) + '" r="2.5"/></svg>';
   }
+  // ----- Pace gauge: where your weight trend sits against your range, at a glance (a bullet chart) -----
+  var KCAL_RANGE = [5000, 7700]; // energy in 1 kg of weight change: lower when part of it is muscle, water and glycogen, higher when it's mostly fat
+  function paceGauge(o) {
+    var p = S.profile || {}, m = model(); if (!m || !o.wReady) return '';
+    var b = weeklyBand(m, p); if (!b.band) return '';
+    var dir = b.dir, kgNow = m.level != null ? m.level : m.now, pct = S.paceUnit === 'pct', u = units() === 'kg' ? 'kg' : 'lb';
+    var today = dn(todayISO()), fit = robustFit(today), prev = robustFit(today - 7);
+    var rate = o.rate, X = function (v) { return dir ? v * dir : v; }; // goal direction: "faster" is always to the right
+    var band = dir ? b.zone.slice() : [-0.1, 0.1], aim = dir ? p.pace : 0, x = X(rate), bw = band[1] - band[0];
+    var half = Math.max(2 * bw, Math.abs(aim - band[0]) + bw, 0.2), lo = aim - half, hi = aim + half;
+    var st = paceStatus(rate, m, p), col = st === 'in' ? 'var(--steady)' : st === 'fast' ? 'var(--fast)' : 'var(--muted)';
+    var showU = function (v, sign) { return show(v, sign) + (pct ? '' : ' ' + u); };
+    var show = function (v, sign) { var n = pct ? v / kgNow * 100 : u === 'kg' ? v : toLb(v), s = pct ? (Math.abs(n) < 0.995 ? n.toFixed(2).replace(/0$/, '') : n.toFixed(1)) : Math.abs(n) < 10 ? n.toFixed(2) : n.toFixed(1); s = s.replace('-', '−'); return (sign && n > 0.004 ? '+' : '') + s + (pct ? '%' : ''); };
+    var real = function (q) { return dir ? q * dir : q; }; // back from plot space to the real (signed) change
+    var W = 326, H = 74, L = 14, Rr = 14, TY = 36, sx = function (v) { return L + (Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo) * (W - L - Rr); };
+    var s = '<svg class="pg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Your pace ' + show(rate, true) + ' a week against a range of ' + show(real(band[0])) + ' to ' + show(real(band[1])) + '">';
+    s += '<rect x="' + L + '" y="' + (TY - 3) + '" width="' + (W - L - Rr) + '" height="6" rx="3" class="pg-base"/>';
+    s += '<rect x="' + sx(band[0]).toFixed(1) + '" y="' + (TY - 9) + '" width="' + (sx(band[1]) - sx(band[0])).toFixed(1) + '" height="18" rx="5" class="pg-band"/>';
+    if (lo < 0 && hi > 0 && Math.abs(aim) > 1e-9) s += '<line x1="' + sx(0).toFixed(1) + '" x2="' + sx(0).toFixed(1) + '" y1="' + (TY - 7) + '" y2="' + (TY + 7) + '" class="pg-zero"/>' + (sx(0) > 64 && Math.abs(sx(0) - sx(band[0])) > 34 ? '<text x="' + sx(0).toFixed(1) + '" y="' + (TY + 24) + '" text-anchor="middle" class="pg-ax">0</text>' : '');
+    s += '<line x1="' + sx(aim).toFixed(1) + '" x2="' + sx(aim).toFixed(1) + '" y1="' + (TY - 12) + '" y2="' + (TY + 12) + '" class="pg-aim"/>';
+    s += '<text x="' + sx(band[0]).toFixed(1) + '" y="' + (TY + 24) + '" text-anchor="middle" class="pg-ax">' + show(real(band[0])) + '</text><text x="' + sx(band[1]).toFixed(1) + '" y="' + (TY + 24) + '" text-anchor="middle" class="pg-ax">' + show(real(band[1])) + '</text>';
+    s += '<text x="0" y="' + (TY + 24) + '" class="pg-ax pg-end">' + (dir ? 'slower' : 'losing') + '</text><text x="' + W + '" y="' + (TY + 24) + '" text-anchor="end" class="pg-ax pg-end">' + (dir ? 'faster' : 'gaining') + '</text>';
+    if (fit) { var a0 = sx(Math.min(X(fit.lo * 7), X(fit.hi * 7))), a1 = sx(Math.max(X(fit.lo * 7), X(fit.hi * 7))); s += '<line x1="' + a0.toFixed(1) + '" x2="' + a1.toFixed(1) + '" y1="' + TY + '" y2="' + TY + '" class="pg-wh" style="stroke:' + col + '"/><line x1="' + a0.toFixed(1) + '" x2="' + a0.toFixed(1) + '" y1="' + (TY - 5) + '" y2="' + (TY + 5) + '" class="pg-wh" style="stroke:' + col + '"/><line x1="' + a1.toFixed(1) + '" x2="' + a1.toFixed(1) + '" y1="' + (TY - 5) + '" y2="' + (TY + 5) + '" class="pg-wh" style="stroke:' + col + '"/>'; }
+    var dx = sx(x), off = x > hi || x < lo;
+    if (prev) {
+      var gx = sx(X(prev.slope * 7));
+      if (Math.abs(gx - dx) > 3) { s += '<circle cx="' + gx.toFixed(1) + '" cy="' + TY + '" r="5" class="pg-ghost"/>'; if (Math.abs(gx - dx) > 18) { var dd = dx > gx ? -1 : 1, ex = dx + dd * 11; s += '<line x1="' + (gx - dd * 7).toFixed(1) + '" x2="' + ex.toFixed(1) + '" y1="' + TY + '" y2="' + TY + '" class="pg-arr"/><path d="M' + (ex + dd * 4).toFixed(1) + ' ' + (TY - 4) + 'L' + ex.toFixed(1) + ' ' + TY + 'L' + (ex + dd * 4).toFixed(1) + ' ' + (TY + 4) + '" class="pg-arr"/>'; } }
+    }
+    s += off ? '<path d="M' + (dx + (x > hi ? -6 : 6)).toFixed(1) + ' ' + (TY - 8) + 'L' + (dx + (x > hi ? 4 : -4)).toFixed(1) + ' ' + TY + 'L' + (dx + (x > hi ? -6 : 6)).toFixed(1) + ' ' + (TY + 8) + 'Z" style="fill:' + col + '"/>' : '<circle cx="' + dx.toFixed(1) + '" cy="' + TY + '" r="7" class="pg-dot" style="fill:' + col + '"/>';
+    var lx = Math.min(W - 24, Math.max(24, dx));
+    s += '<text x="' + lx.toFixed(1) + '" y="' + (TY - 16) + '" text-anchor="middle" class="pg-val" style="fill:' + col + '">' + show(rate, true) + '</text></svg>';
+    // words: the gap, a month of it, and roughly what it means in food
+    var tag = !dir ? (st === 'in' ? 'Steady' : 'Drifting ' + (rate > 0 ? 'up' : 'down')) : st === 'in' ? 'In your range' : st === 'fast' ? 'Too fast' : x < 0 ? 'The wrong way' : 'Slower than planned';
+    var gap = x - aim, gkg = Math.abs(gap), month = gkg * 30.4 / 7, mTxt = u === 'kg' ? f1(month) + ' kg' : f1(toLb(month)) + ' lb';
+    var kc = function () { var r = KCAL_RANGE.map(function (k) { return Math.round(gkg * k / 7 / 10) * 10; }); return r[0] === r[1] ? String(r[0]) : r[0] + '–' + r[1]; };
+    var more = dir > 0 ? gap < 0 : gap > 0; // eating more would move you towards your aim
+    var line;
+    if (!dir) line = showU(Math.abs(rate)) + ' a week ' + (rate > 0 ? 'up' : 'down') + ', about ' + mTxt + ' a month' + (S.paceKcal !== false && st !== 'in' ? '. Roughly ' + kc() + ' kcal a day ' + (rate > 0 ? 'less' : 'more') + ' would hold you steady.' : '.');
+    else if (st === 'in') line = 'Within your range, ' + showU(gkg) + ' a week ' + (gap >= 0 ? 'faster' : 'slower') + ' than your aim.';
+    else line = showU(gkg) + ' a week ' + (gap > 0 ? 'over' : 'under') + ' your aim, about ' + mTxt + ' a month ' + (gap > 0 ? 'more' : 'less') + ' than planned' + (S.paceKcal !== false ? '. Roughly ' + kc() + ' kcal a day ' + (more ? 'more' : 'less') + ' would bring it back.' : '.');
+    return '<div class="pgw"><div class="pg-head"><span><b class="iw-tag ' + (st === 'in' ? 'in' : st === 'fast' ? 'fast' : '') + '">' + tag + '</b><span class="hint"> · ' + (dir ? 'aim ' + (dir > 0 ? '+' : '−') + showU(aim) + ' a week' : 'aim: steady') + '</span></span>' +
+      '<span class="unitsw" role="group" aria-label="Pace in"><button type="button" class="' + (pct ? '' : 'on') + '" aria-pressed="' + !pct + '" data-act="paceUnit" data-v="kg">' + u + '</button><button type="button" class="' + (pct ? 'on' : '') + '" aria-pressed="' + pct + '" data-act="paceUnit" data-v="pct">%</button></span></div>' +
+      s + '<p class="pg-gap">' + line + '</p><div class="pg-key"><span><i class="k-dot" style="background:' + col + '"></i>Now</span>' + (prev ? '<span><i class="k-ghost"></i>A week ago</span>' : '') + (fit ? '<span><i class="k-wh" style="border-color:' + col + '"></i>Likely range</span>' : '') + '<span><i class="k-band"></i>Your range</span><button type="button" class="linkbtn pg-how" data-act="paceHow">How is this worked out?</button></div></div>';
+  }
+  function paceHow() {
+    var p = S.profile || {}, m = model(), kg = m ? (m.level != null ? m.level : m.now) : null, z = kg ? paceZone(p.goal, kg) : null;
+    var h = '<p><b>Your pace</b> is the 4-week trend line through your weigh-ins, the same one the weight screen uses. One odd day can’t tilt it.</p>' +
+      '<p><b>The whisker</b> shows how sure that is: your real pace is very likely inside it. It narrows as you log more days.</p>' +
+      '<p><b>The faint dot</b> is the same measure a week ago, so you can see which way you’re heading.</p>' +
+      '<p><b>Your range</b> is ' + (p.goal === 'maintain' ? 'within 0.1 kg a week either way.' : (p.goal === 'gain' ? '0.2–0.4%' : '0.5–1%') + ' of your bodyweight a week, the range usually recommended for ' + (p.goal === 'gain' ? 'gaining mostly muscle' : 'losing mostly fat') + (z ? ': ' + z[0] + '–' + z[1] + ' kg at your weight' : '') + '. The tick is your own aim.') + ' Switch to % to see it as share of your bodyweight.</p>' +
+      '<p><b>The calories</b> are rough. A kilo of weight change holds about 5,000 kcal when some of it is muscle, water and glycogen, and up to 7,700 kcal when it’s mostly fat, so the range covers both.</p>';
+    sheet('How your pace is worked out', h, { ok: S.paceKcal === false ? 'Show the calorie estimate' : 'Hide the calorie estimate', altPlain: true, cancel: 'Done', onOk: function () { S.paceKcal = S.paceKcal === false; save(); render(); } });
+  }
   function workingCard(st, ws) {
     var o = iwData(st, ws), p = S.profile || {};
     var h = '<section class="card iw"><div class="mhead"><h2 class="section-title">Is it working?</h2><span class="hint">Last 4 weeks</span></div>';
@@ -3087,8 +3140,10 @@
     h += '<div class="iw-v ' + v[0] + '"><b><i class="sd ' + (v[0] === 'good' ? 'in' : v[0] === 'warn' ? 'fast' : '') + '" aria-hidden="true"></i>' + v[1] + '</b><p>' + v[2] + '</p></div>';
     if (o.wReady) {
       var paceLine = o.goal === 'gain' || o.goal === 'lose' ? 'aim ' + (o.goal === 'gain' ? '+' : '−') + fmtPace(p.pace).replace('/wk', '') : o.goal === 'maintain' ? 'aiming to stay steady' : 'just tracking';
+      var gauge = paceGauge(o);
       var wTag = { on: o.goal === 'maintain' ? 'steady' : 'on pace', fast: 'too fast', flat: 'flat', away: o.goal === 'maintain' ? 'drifting' : 'the wrong way', up: 'rising', down: 'falling' }[o.W];
-      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b><span class="hint"><span class="iw-tag ' + (o.W === 'on' ? 'in' : o.W === 'fast' || o.W === 'away' ? 'fast' : '') + '">' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + '</span> · ' + paceLine + '</span></span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
+      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b>' + (gauge ? '' : '<span class="hint"><span class="iw-tag \' + (o.W === \'on\' ? \'in\' : o.W === \'fast\' || o.W === \'away\' ? \'fast\' : \'\') + \'">\' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + \'</span> · \' + paceLine + \'</span>') + '</span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
+      h += gauge;
     }
     var fl = o.lifts.length - o.up - o.down, lab = o.lifts.length + ' lifts: ' + [[o.up, 'rising'], [fl, 'flat'], [o.down, 'falling']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ');
     if (o.up === o.lifts.length || fl === o.lifts.length) lab = 'All ' + o.lifts.length + ' lifts ' + (o.up ? 'rising' : 'flat');
@@ -4229,6 +4284,8 @@
     gymTab: function (el) { gymOpen = null; gymStack = []; S.ui.gymTab = el.dataset.v; save(); render(); window.scrollTo(0, 0); },
     histF: function (el) { S.ui.histF = el.dataset.v; save(); render(); },
     openEx: function (el) { gymPush('ex:' + el.dataset.id); },
+    paceUnit: function (el) { S.paceUnit = el.dataset.v; save(); render(); },
+    paceHow: function () { paceHow(); },
     iwOpen: function () { S.ui.iwOpen = !S.ui.iwOpen; save(); render(); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },
     pickEx: function () {

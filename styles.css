@@ -1279,3 +1279,29 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .dparts .rt svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .dparts .dtotal { border-top: 1px solid var(--line); cursor: default; }
 .dparts .dtotal .rt { font-weight: 700; }
+
+/* Pace gauge on "Is it working?" */
+.pgw { padding: 0 0 var(--s3); }
+.pg-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); margin-bottom: 2px; }
+.pg-head .iw-tag { font-weight: 600; }
+.pg { display: block; width: 100%; height: auto; overflow: visible; }
+.pg-base { fill: var(--line); }
+.pg-band { fill: var(--steady); opacity: .3; }
+.pg-aim { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.pg-zero { stroke: var(--muted); stroke-width: 1; }
+.pg-ax { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.pg-end { fill: var(--soft); }
+.pg-val { font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.pg-dot { stroke: var(--surface); stroke-width: 2.5; }
+.pg-wh { stroke-width: 1.75; opacity: .5; stroke-linecap: round; }
+.pg-ghost { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.pg-arr { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.pg-gap { margin: var(--s1) 0 var(--s2); color: var(--soft); font-size: var(--fs-small); text-wrap: pretty; }
+.pg-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 0.75rem; color: var(--muted); }
+.pg-key span { display: inline-flex; align-items: center; gap: 5px; }
+.pg-key i { display: inline-block; flex: none; }
+.pg-key .k-dot { width: 9px; height: 9px; border-radius: 5px; }
+.pg-key .k-ghost { width: 9px; height: 9px; border-radius: 5px; border: 1.5px dashed var(--muted); }
+.pg-key .k-wh { width: 14px; height: 7px; border: 2px solid; border-top: none; border-bottom: none; opacity: .7; background: linear-gradient(var(--muted), var(--muted)) center / 100% 2px no-repeat; }
+.pg-key .k-band { width: 14px; height: 9px; border-radius: 3px; background: color-mix(in oklab, var(--steady) 30%, transparent); }
+.pg-key .pg-how { margin-left: auto; font-size: 0.75rem; height: auto; padding: 0; }
