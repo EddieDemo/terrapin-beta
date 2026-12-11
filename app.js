@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.59';
+  var VERSION = '2.60';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -1445,7 +1445,7 @@
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
     h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
       '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div>' +
-      (S.gym ? '<div class="group"><span class="lbl">Strength levels: compare against</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off', true) +
+      (S.gym && STD ? '<div class="group"><span class="lbl">Strength levels: compare against</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off', true) +
         '<p class="hint">Levels for squat, bench and deadlift from Strength Level’s tables for lifters your weight: Beginner is stronger than 5% of lifters, Novice 20%, Intermediate 50%, Advanced 80%, Elite 95%. Men’s and women’s tables differ.</p></div>' : '') +
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
         '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and Total achievements, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
@@ -2574,18 +2574,15 @@
   }
 
 
-  // ----- Strength levels: Strength Level's 1RM standards by bodyweight (strengthlevel.com, retrieved Dec 2026) -----
-  var STD = {"m":{"bw":[50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140],"squat":[[36,55,78,106,137],[43,63,88,118,150],[49,71,98,129,162],[56,79,107,139,174],[62,86,116,149,185],[69,94,124,159,196],[75,101,132,168,206],[81,108,140,177,216],[87,115,148,186,226],[93,121,156,194,235],[98,128,163,203,244],[104,134,170,211,253],[109,140,177,218,261],[115,147,184,226,270],[120,152,191,233,278],[125,158,197,240,285],[130,164,203,247,293],[135,169,209,254,300],[140,175,215,261,307]],"bench":[[27,41,58,78,101],[32,47,65,87,110],[37,53,72,95,119],[42,59,79,102,128],[47,64,85,110,136],[51,70,92,117,144],[56,75,98,124,151],[60,80,104,130,158],[65,85,109,137,165],[69,90,115,143,172],[73,95,120,149,179],[77,99,125,155,185],[81,104,131,160,191],[85,108,135,166,197],[89,113,140,171,203],[93,117,145,176,209],[97,121,150,181,214],[100,125,154,186,220],[104,129,158,191,225]],"deadlift":[[46,68,96,129,164],[54,77,107,141,178],[61,86,117,153,191],[68,95,127,164,204],[75,103,137,175,216],[82,111,146,186,228],[89,119,155,196,239],[96,127,164,205,250],[102,134,172,215,260],[108,141,180,224,270],[114,148,188,232,279],[120,155,195,241,289],[126,161,203,249,298],[132,168,210,257,306],[137,174,217,265,315],[143,180,224,272,323],[148,186,231,280,331],[153,192,237,287,339],[159,198,243,294,346]]},"f":{"bw":[40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120],"squat":[[19,34,53,76,102],[23,38,58,82,110],[26,42,63,88,116],[29,46,68,94,123],[32,49,72,99,129],[35,53,76,104,134],[37,56,80,109,140],[40,59,84,113,145],[42,62,88,117,149],[45,65,91,121,154],[47,68,94,125,158],[49,71,98,129,162],[52,74,101,132,166],[54,76,104,136,170],[56,79,107,139,174],[58,81,109,142,177],[60,83,112,145,181]],"bench":[[10,19,33,49,68],[12,22,36,54,74],[14,25,40,58,79],[17,28,44,62,84],[19,31,47,66,88],[21,33,50,70,92],[22,36,53,74,96],[24,38,56,77,100],[26,40,59,80,104],[28,43,61,83,107],[30,45,64,86,111],[31,47,66,89,114],[33,49,69,92,117],[35,51,71,94,120],[36,53,73,97,123],[38,54,75,99,126],[39,56,77,102,128]],"deadlift":[[26,43,65,92,121],[30,48,71,99,129],[34,52,76,105,136],[37,56,81,111,143],[40,60,86,116,149],[43,64,90,121,155],[46,68,95,126,160],[49,71,99,131,166],[52,74,102,135,170],[54,77,106,139,175],[57,80,109,143,180],[59,83,113,147,184],[61,86,116,151,188],[64,89,119,154,192],[66,91,122,158,196],[68,94,125,161,200],[70,96,128,164,203]]}};
+  // ----- Strength levels: switched off until openly licensed standards are in (Strength Level's tables need a paid licence; see README).
+  // The level machinery stays, so new data can drop in: STD = { m: { bw: [...], squat: [[five thresholds], ...], ... }, f: {...} }
+  var STD = null;
   var LEVELS = ['Beginner', 'Novice', 'Intermediate', 'Advanced', 'Elite'];
-  var LEVEL_MEANS = [ // what each level means, in Strength Level's words
-    { pct: 5, time: 'has practised the lift for at least a month' },
-    { pct: 20, time: 'has trained regularly for at least six months' },
-    { pct: 50, time: 'has trained regularly for at least two years' },
-    { pct: 80, time: 'has progressed for over five years' },
-    { pct: 95, time: 'has spent over five years becoming competitive at strength sports' }];
+  var LEVEL_MEANS = [{ pct: 5, time: '' }, { pct: 20, time: '' }, { pct: 50, time: '' }, { pct: 80, time: '' }, { pct: 95, time: '' }];
   function levelMean(i) { return i < 0 ? 'Not at Beginner yet' : 'Stronger than ' + LEVEL_MEANS[i].pct + '% of lifters your weight'; }
-  function stdOn() { return S.gymStd === 'm' || S.gymStd === 'f'; }
+  function stdOn() { return !!STD && (S.gymStd === 'm' || S.gymStd === 'f'); }
   function stdAt(big, bw) { // the five thresholds (kg, 1RM) at this bodyweight
+    if (!STD) return null;
     var t = STD[S.gymStd], xs = t.bw, rows = t[big], i = 0;
     if (bw <= xs[0]) return rows[0].slice();
     if (bw >= xs[xs.length - 1]) return rows[rows.length - 1].slice();
@@ -2664,6 +2661,7 @@
     return '<span class="eyebrow">Strength level</span><b>' + levelName(overall) + (same || rows.length < 2 ? '' : '<span class="onavg"> on average</span>') + '</b><span class="hint">' + sub + '</span>';
   }
   function levelCard(st, only) {
+    if (!STD) return ''; // no standards to compare against for now
     if (S.gymStd == null) return '<section class="card"><h2 class="section-title">Strength levels</h2><p class="hint">See how your squat, bench and deadlift compare with other lifters your weight, from Beginner (stronger than 5% of lifters) to Elite (stronger than 95%). Men’s and women’s tables differ: which should Terrapin use?</p>' +
       '<div class="choice row3b"><button type="button" class="btn secondary" data-act="gymStd" data-v="m">Men’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="f">Women’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="off">Not now</button></div></section>';
     if (!stdOn()) return '';
@@ -2987,7 +2985,26 @@
       '<p class="hint">If a lift hasn’t been logged for 4 weeks, there’s no score until you log it again, rather than an out-of-date one. Uses the ' + (sex === 'f' ? 'women’s' : 'men’s') + ' formula.</p></section>';
     return h;
   }
+  // Bodyweight multiples: your best e1RM over the last 4 weeks ÷ your trend weight, against the round steps (½×, ¾×, 1×, 1¼×…). No outside data needed.
+  function bwMini(st) {
+    var now = bwNow(); if (now == null) return '';
+    var today = dn(todayISO()), rows = msCounts(st).bigs.map(function (b) {
+      var id = bigId(st, b), pts = (st.series[id] || []), rec = pts.filter(function (p) { return dn(p.d) > today - 28; }), pool = rec.length ? rec : pts.slice(-1);
+      if (!pool.length) return null;
+      var e = pool.reduce(function (m, p) { return Math.max(m, p.v); }, 0), r = e / now, nx = null, pv = 0;
+      BW_STEPS.forEach(function (k) { if (k <= r + 1e-9) pv = k; else if (nx == null) nx = k; });
+      return { b: b, id: id, e: e, r: r, nx: nx, pv: pv, old: !rec.length };
+    }).filter(Boolean);
+    if (!rows.length) return '';
+    var h = '<section class="card lvmini bwmini"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="eyebrow">Strength for your weight</span><b>Bodyweight multiples</b><span class="hint">Your best e1RM in the last 4 weeks ÷ your trend weight (' + f1(now) + ' kg).</span></span></div>';
+    rows.forEach(function (q) {
+      var frac = q.nx ? (q.r - q.pv) / (q.nx - q.pv) : 1, gap = q.nx ? q.nx * now - q.e : 0;
+      h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(q.id) + '"><span class="n">' + BIG[q.b] + '</span><span class="mbar"><i style="width:' + (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%"></i></span><span class="hint num"><b class="bwx">' + x2(q.r) + '</b>' + (q.nx ? ' · ' + bwStep(q.nx) + ' in ' + kgTxt(gap) : '') + '</span>' + I.fwd + '</button>';
+    });
+    return h + '<p class="hint bwnote">Strength levels (Beginner to Elite) are paused while Terrapin moves to openly licensed data.</p></section>';
+  }
   function levelMini(st) {
+    if (!STD) return bwMini(st);
     if (S.gymStd == null || !stdOn()) return levelCard(st); // still asks men's / women's / not now
     var now = bwNow(); if (now == null) return '';
     var bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best; }); if (!bigs.length) return '';
