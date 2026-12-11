@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.56';
+  var VERSION = '2.57';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -192,18 +192,14 @@
   // ======================================================================
   // UI helpers
   // ======================================================================
-  // The Terrapin mark (C2): shell and head floating, waves and eye cut out as real negative space.
+  // The Terrapin mark: circles and straight lines only, on a 1-unit grid (origin at the shell's centre).
+  // Shell R 13 · waves r 12 rise and r 4 fall every 12 · neck 1:2 · throat 45° · chin r 4 · corner r ½ · eye r ¾. Eye is a hole (evenodd).
   // Sized by height; the width follows the drawing's proportions.
-  var T_VB = [3.0, 8.3, 29.6, 11.75], T_AR = T_VB[2] / T_VB[3];
-  var T_BODY = 'M3 23.5 C3 13.6 8.8 8.4 15.6 8.4 C20.00 8.40 23.08 10.65 24.71 13.43 L30.04 10.94 Q30.65 10.65 30.80 11.31 L31.00 12.20 Q31.55 15.60 29.60 16.90 C28.60 17.70 27.50 19.40 26.60 20.00 L26.6 24 L3 24 Z';
-  var T_CUT = 'M0 20.0 L3.26 20.0 C7.11 20.0 10.58 17.92 10.96 16.80 C11.16 17.92 12.95 20.0 14.93 20.0 C18.78 20.0 22.25 17.92 22.63 16.80 C22.83 17.92 24.62 20.0 26.60 20.0 L32 20.0 V32 H0 Z';
-  var T_EYE = [29.05, 13.70, 0.86]; // centred a little lower in the head, so it doesn't crowd the top at small sizes
-  var tid = 0;
+  var T_VB = [-13.05, -13.1, 29.15, 12.15], T_AR = T_VB[2] / T_VB[3];
+  var T_D = 'M-12.961 -1A13 13 0 0 1 10.177 -8.089L15.276 -10.638A0.5 0.5 0 0 1 16 -10.191L16 -7.657A4 4 0 0 1 14.828 -4.828L11 -1A4 4 0 0 1 7.093 -4.14A12 12 0 0 1 -1 -1A4 4 0 0 1 -4.907 -4.14A12 12 0 0 1 -12.961 -1ZM14.75 -7.5A0.75 0.75 0 1 0 13.25 -7.5A0.75 0.75 0 1 0 14.75 -7.5Z';
   function turtle(h) {
-    var id = 'tm' + (++tid), w = (h * T_AR).toFixed(1);
-    return '<svg class="turtle" width="' + w + '" height="' + h + '" viewBox="' + T_VB.join(' ') + '" aria-hidden="true"><defs><mask id="' + id + '" maskUnits="userSpaceOnUse" x="0" y="0" width="34" height="32">' +
-      '<rect width="34" height="32" fill="#fff"/><circle cx="' + T_EYE[0] + '" cy="' + T_EYE[1] + '" r="' + T_EYE[2] + '" fill="#000"/><path d="' + T_CUT + '" fill="#000"/></mask></defs>' +
-      '<path d="' + T_BODY + '" fill="currentColor" mask="url(#' + id + ')"/></svg>';
+    var w = (h * T_AR).toFixed(1);
+    return '<svg class="turtle" width="' + w + '" height="' + h + '" viewBox="' + T_VB.join(' ') + '" aria-hidden="true"><path d="' + T_D + '" fill="currentColor" fill-rule="evenodd"/></svg>';
   }
   // Header lockup: the mark is optically matched to the capital P (6% taller than cap height, waterline on the baseline)
   function lockup() { return '<span class="mark">' + turtle(17) + '</span>Terrapin'; } // mark height = 22px × Hubot cap height (0.729) × 1.06
