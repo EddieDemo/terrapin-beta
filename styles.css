@@ -1263,3 +1263,19 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .lifts-ask .seg { flex-shrink: 0; }
 .rc .pnote { margin: var(--s2) 0 0; font-size: var(--fs-small); color: var(--soft); text-align: center; }
 .field.lifts[hidden] { display: none; }
+
+/* Big three: estimated DOTS */
+.dotscard .dotsbody { display: flex; align-items: center; gap: var(--s3); width: 100%; margin-top: var(--s2); padding: 0; border: none; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.dotscard .dl { flex: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.dotscard .dbig { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.dotscard .dbig b { font-family: var(--font-display); font-size: 2rem; line-height: 2.25rem; font-weight: 700; }
+.dotscard .dbig .u { color: var(--soft); font-weight: 500; }
+.dotscard .dbig .up { color: var(--steady); font-size: var(--fs-small); font-weight: 600; } .dotscard .dbig .dn { color: var(--soft); font-size: var(--fs-small); }
+.dotscard .rough { font-style: italic; }
+.dotscard .spark { width: 72px; height: 30px; flex: none; }
+.dotscard .dotsbody > svg:last-child { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dparts { margin: var(--s2) 0; }
+.dparts .rt { display: inline-flex; align-items: center; gap: 6px; color: var(--text); }
+.dparts .rt svg { width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.dparts .dtotal { border-top: 1px solid var(--line); cursor: default; }
+.dparts .dtotal .rt { font-weight: 700; }
