@@ -1323,3 +1323,13 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .legend .sizehow { margin-left: auto; height: auto; padding: 0; font-size: 0.8125rem; }
 .dotscard .bwx, .lvmini .bwx { color: var(--text); font-weight: 700; }
 .iw-row .iw-l .hint b { font-size: inherit; font-weight: 600; }
+.gchart .zline { stroke: var(--muted); stroke-width: 1; opacity: .55; }
+/* three chips: drop them under the title rather than wrap the words */
+.mhead { flex-wrap: wrap; row-gap: var(--s2); }
+.unitsw button { white-space: nowrap; }
+.mhead .unitsw:has(button:nth-child(3)) { margin-left: auto; }
+/* stacked small lines under a figure: untrimmed, one 18px rhythm within and between lines (as .gstat) */
+.iw-row .iw-l > .hint, .dotscard .dl > .hint { text-box: none; line-height: 1.125rem; }
+.iw-row .iw-l > .hint + .hint { margin-top: -2px; }
+.dotscard .dl > .hint + .hint { margin-top: -4px; }
+.iw-row .iw-l > .hint:first-child { margin-bottom: 2px; }
