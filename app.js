@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.64';
+  var VERSION = '2.65';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2884,7 +2884,6 @@
     if (T && T.justDone) { var jd = T.workouts.filter(function (x) { return x.id === T.justDone; })[0]; if (jd) return viewDone(jd, gymStats()); T.justDone = null; }
     if (gymOpen === 'milestones' && T && T.workouts.length) return viewMilestones(gymStats());
     if (gymOpen === 'dots' && T && T.workouts.length) return viewDots(gymStats());
-    if (gymOpen === 'size' && T && T.workouts.length) return viewSize(gymStats());
     if (gymOpen === 'p4p' && T && T.workouts.length) return viewP4p(gymStats());
     if (gymOpen && gymOpen.indexOf('ach:') === 0 && T) return viewAch(gymOpen.slice(4), gymStats());
     if (gymOpen && T && gymOpen.indexOf('ex:') !== 0) { var w = T.workouts.filter(function (x) { return x.id === gymOpen; })[0]; if (w) return viewSession(w, gymStats()); gymOpen = null; }
@@ -2905,7 +2904,7 @@
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + volLine(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
-    if (tab === 'lifts') return h + workingCard(st, ws) + volCard(st) + dotsCard(st) + sizeCard(st) + p4pCard(st) + levelMini(st) + liftsList(st, ws);
+    if (tab === 'lifts') return h + workingCard(st, ws) + volCard(st) + dotsCard(st) + p4pCard(st) + levelMini(st) + liftsList(st, ws);
     if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
@@ -3013,71 +3012,28 @@
       '<p class="hint">If a lift hasn’t been logged for 4 weeks, there’s no score until you log it again, rather than an out-of-date one. Uses the ' + (sex === 'f' ? 'women’s' : 'men’s') + ' formula.</p></section>';
     return h;
   }
-  // ----- Strength for your size, all lifts: a chained index. Each session moves it by the typical change in the lifts you did,
-  // against each lift's previous session; “for your size” takes each lift’s weight change into account. Adding or dropping exercises can't make it jump.
-  function sizeSeries(st) {
-    // each lift carries a level: it joins at the line's current value, then moves with its own e1RM. The line is the median level of
-    // the lifts you've done in the last 6 weeks, so each lift counts once however often it's trained, and new ones don't drag it down.
-    var L = {}, out = [], plain = 1, adj = 1, ACTIVE = 42;
-    var ws = st.ws.filter(function (w) { return !w.partial; }).slice().sort(function (u, v) { return u.date < v.date ? -1 : u.date > v.date ? 1 : 0; });
-    var byW = new Map(); Object.keys(st.series).forEach(function (id) { var x = st.EX[id]; if (!x || x.hold === 'body') return; st.series[id].forEach(function (q) { if (!byW.has(q.w)) byW.set(q.w, []); byW.get(q.w).push({ id: id, q: q }); }); });
-    function med(a) { a.sort(function (u, v) { return u - v; }); var k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; }
-    ws.forEach(function (w) {
-      var rows = byW.get(w) || []; if (!rows.length) return;
-      rows.forEach(function (r) {
-        var q = r.q, bw = q.bw || bwOn(q.d), av = adjAt(q.v, bw);
-        if (!L[r.id]) L[r.id] = { v0: q.v, a0: av, p0: plain, j0: adj, k: 0 };
-        var l = L[r.id]; l.k++; l.n = dn(q.d); l.p = l.p0 * q.v / l.v0;
-        if (av != null && l.a0 == null) { l.a0 = av; l.j0 = adj; }
-        l.a = av != null && l.a0 ? l.j0 * av / l.a0 : null;
-      });
-      var now = dn(w.date), act = Object.keys(L).filter(function (id) { return L[id].k > 1 && now - L[id].n <= ACTIVE; });
-      if (act.length < 3) return;
-      if (!out.length && ws[0] !== w) out.push({ d: ws[0].date, w: ws[0], p: 0, v: 0, n: 0, bw: bwOn(ws[0].date), start: true });
-      plain = med(act.map(function (id) { return L[id].p; }));
-      var aa = act.map(function (id) { return L[id].a; }).filter(function (v) { return v != null; }); if (aa.length) adj = med(aa);
-      out.push({ d: w.date, w: w, p: (plain - 1) * 100, v: (adj - 1) * 100, n: act.length, bw: bwOn(w.date) });
-    });
-    return { pts: out, lifts: Object.keys(L).filter(function (id) { return L[id].k > 1; }).length };
-  }
-  function sizeLiftRows(st) {
-    return Object.keys(st.series).map(function (id) {
-      var x = st.EX[id], pts = (st.series[id] || []).filter(function (q) { return !q.w.partial; }); if (!x || x.hold === 'body' || pts.length < 2) return null;
+  // ----- The typical lift over a time span ("Is it working?"). The lifts are fixed at the start (every lift done at least twice in
+  // the span); each starts at 0% and moves when you repeat it, against its first time in the span. The line is the middle lift
+  // at each session, so its last point is the headline.
+  function med(a) { if (!a.length) return null; a = a.slice().sort(function (u, v) { return u - v; }); var k = a.length >> 1; return a.length % 2 ? a[k] : (a[k - 1] + a[k]) / 2; }
+  function sizeLine(st, from) {
+    var today = dn(todayISO()), inWin = function (q) { var n = dn(q.d); return n > from && n <= today && !q.w.partial; };
+    var lifts = Object.keys(st.series).map(function (id) {
+      var x = st.EX[id]; if (!x || x.hold === 'body') return null;
+      var pts = st.series[id].filter(inWin); if (pts.length < 2 || pts[0].d === pts[pts.length - 1].d) return null;
       var a0 = pts[0], z = pts[pts.length - 1], b0 = a0.bw || bwOn(a0.d), b1 = z.bw || bwOn(z.d);
-      return { id: id, x: x, p: z.v / a0.v - 1, a: b0 && b1 ? z.v / a0.v * Math.pow(b0 / b1, ADJ_EXP) - 1 : null, from: a0.d };
-    }).filter(Boolean).sort(function (u, v) { return (v.a == null ? v.p : v.a) - (u.a == null ? u.p : u.a); });
+      return { id: id, x: x, pts: pts, a0: a0, z: z, b0: b0, p: z.v / a0.v - 1, a: b0 && b1 ? z.v / a0.v * Math.pow(b0 / b1, ADJ_EXP) - 1 : null };
+    }).filter(Boolean);
+    var ws = st.ws.filter(function (w) { var n = dn(w.date); return !w.partial && n > from && n <= today; }).slice().sort(function (u, v) { return u.date < v.date ? -1 : u.date > v.date ? 1 : 0; });
+    var cur = {}; lifts.forEach(function (l) { cur[l.id] = { p: 0, a: 0 }; });
+    var pts = ws.map(function (w) {
+      lifts.forEach(function (l) { l.pts.forEach(function (q) { if (q.w !== w) return; var bw = q.bw || bwOn(q.d); cur[l.id].p = q.v / l.a0.v - 1; cur[l.id].a = l.b0 && bw ? q.v / l.a0.v * Math.pow(l.b0 / bw, ADJ_EXP) - 1 : cur[l.id].p; }); });
+      return { d: w.date, w: w, p: med(lifts.map(function (l) { return cur[l.id].p; })) * 100, v: med(lifts.map(function (l) { return cur[l.id].a; })) * 100, bw: bwOn(w.date) };
+    });
+    lifts.sort(function (u, v) { return (v.a == null ? v.p : v.a) - (u.a == null ? u.p : u.a); });
+    return { pts: lifts.length ? pts : [], lifts: lifts };
   }
   function pctTxt(v) { var r = Math.round(v); return (r > 0 ? '+' : r < 0 ? '−' : '') + Math.abs(r) + '%'; }
-  function sizeCard(st) {
-    var D = sizeSeries(st), pts = D.pts; if (pts.length < 4 || D.lifts < 3 || dn(pts[pts.length - 1].d) - dn(pts[0].d) < 14) return '';
-    var last = pts[pts.length - 1], first = pts[0], dw = last.bw && first.bw ? last.bw - first.bw : null;
-    return '<section class="card dotscard sizecard"><div class="mhead"><h2 class="section-title">All your lifts</h2><span class="hint">for your size</span></div>' +
-      '<button type="button" class="dotsbody" data-act="openSize"><span class="dl"><span class="dbig"><b class="num">' + pctTxt(last.v) + '</b><span class="u">since ' + fmtShort(first.d) + '</span></span>' +
-      '<span class="hint num">Plain <b class="bwx">' + pctTxt(last.p) + '</b>' + (dw != null && Math.abs(dw) >= 0.1 ? ' · weight ' + (dw > 0 ? '+' : '−') + f1(Math.abs(dw)) + ' kg' : '') + '</span>' +
-      '<span class="hint">Typical change across ' + D.lifts + ' lifts, with your weight change taken into account</span></span>' + sparkline(pts.slice(-12)) + I.fwd + '</button></section>';
-  }
-  function viewSize(st) {
-    var D = sizeSeries(st), pts = D.pts;
-    var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">Strength for your size</span><h1 class="title">All your lifts</h1></div></header>';
-    if (pts.length < 2) return h + '<section class="card"><p class="hint">Not enough sessions yet.</p></section>';
-    var last = pts[pts.length - 1], first = pts[0], dw = last.bw && first.bw ? last.bw - first.bw : null;
-    var run = -Infinity, cp = pts.map(function (p) { var pr = p.v > run + 1e-9 && p !== first; if (p.v > run) run = p.v; return { d: p.d, v: p.v, pr: false, src: p }; });
-    h += '<section class="card"><div class="gstat"><div class="gstat-line"><b class="num">' + pctTxt(last.v) + '</b><span class="u">for your size, since ' + fmtShort(first.d) + '</span></div>' +
-      '<p class="hint">Plain <b class="num">' + pctTxt(last.p) + '</b> over the same time' + (dw != null ? ', while your trend weight went ' + (dw >= 0 ? 'up ' : 'down ') + f1(Math.abs(dw)) + ' kg (' + f1(first.bw) + ' → ' + f1(last.bw) + ')' : '') + '.</p></div>' +
-      strengthChart(cp, false, null, function (v) { return pctTxt(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + (q.w.label ? ' · ' + esc(q.w.label) : '') + '</b><span>For your size <b class="num">' + pctTxt(q.v) + '</b></span><span class="num">Plain ' + pctTxt(q.p) + (q.bw ? ' · ' + f1(q.bw) + ' kg' : '') + '</span>'; },
-        pts.map(function (p) { return { d: p.d, v: p.p }; }), { ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started' }) +
-      '<div class="legend"><span><i class="a"></i>For your size</span><span><i class="dsh"></i>Plain</span></div>' +
-      '<p class="hint gnote">While you gain weight, the solid line rises more slowly than the dashed one: that gap is size, not lost strength. If the solid line still climbs, you’re getting stronger for your size.</p></section>';
-    var rows = sizeLiftRows(st);
-    h += '<section class="card"><h2 class="section-title">Each lift since you started it</h2><p class="hint">For your size first, plain after.</p><div class="dparts">' + rows.map(function (r) {
-      return '<button type="button" class="sess" data-act="openEx" data-id="' + esc(r.id) + '"><span class="mid"><b>' + esc(r.x.name) + '</b><span>since ' + fmtShort(r.from) + ' · plain ' + pctTxt(r.p * 100) + '</span></span><span class="num rt ' + ((r.a == null ? r.p : r.a) >= 0 ? 'up' : 'dn') + '">' + (r.a == null ? '—' : pctTxt(r.a * 100)) + I.fwd + '</span></button>';
-    }).join('') + '</div></section>';
-    h += '<section class="card"><h2 class="section-title">How is this worked out?</h2>' +
-      '<p class="hint">The line is the <b>typical lift</b> (the median) across everything you’ve trained in the last 6 weeks, each measured against its own starting point. So a heavy deadlift can’t drown out a curl, and each lift counts once however often you train it. A new exercise joins at the line’s current value once you’ve done it twice, so adding or dropping one doesn’t make the line jump.</p>' +
-      '<p class="hint"><b>For your size</b> takes your weight change into account: each lift’s change × (its starting weight ÷ your current weight)<sup>0.67</sup>, the same as “For your size” on each exercise chart. Strength grows with about the two-thirds power of body mass, so this shows strength apart from size.</p>' +
-      '<p class="hint">Bodyweight moves are left out, as on “Is it working?”. That card looks at the last 4 weeks only; this line runs from your first session.</p></section>';
-    return h;
-  }
   // ----- P4P total: your best P4P for each chosen exercise in a window, added up. Sets of up to 10 reps first, as DOTS. -----
   var P4P_WINS = [['session', 'Session'], ['cycle', 'Cycle'], ['w4', '4 weeks'], ['all', 'All time']], P4P_REPS = 10;
   function thou(v) { return Math.round(v).toLocaleString('en-GB'); }
@@ -3108,32 +3064,34 @@
   }
   function p4pWinTxt(win, N) { return { session: 'that session', cycle: 'your last pass through the plan (' + N + ' sessions)', w4: 'the 4 weeks to that day', all: 'everything up to that day' }[win]; }
   function p4pCard(st) {
-    var D = p4pSeries(st, p4pWin()), ok = D.pts.filter(function (p) { return p.v != null; }); if (D.ids.length < 2) return '';
-    var h = '<section class="card dotscard p4pcard"><div class="mhead"><h2 class="section-title">P4P total</h2><span class="hint">' + D.ids.length + ' exercises · ' + P4P_WINS.filter(function (k) { return k[0] === p4pWin(); })[0][1].toLowerCase() + '</span></div>';
+    var D = p4pSeries(st, p4pWin()), ok = D.pts.filter(function (p) { return p.v != null; }); if (!D.ids.length) return '';
+    var h = '<section class="card dotscard p4pcard"><div class="mhead"><h2 class="section-title">P4P total</h2><span class="hint">' + D.ids.length + (D.ids.length === 1 ? ' exercise · ' : ' exercises · ') + P4P_WINS.filter(function (k) { return k[0] === p4pWin(); })[0][1].toLowerCase() + '</span></div>';
     if (!ok.length) return h + '<button type="button" class="dotsbody" data-act="openP4p"><span class="dl"><span class="hint">Not every exercise has a set in the same ' + (p4pWin() === 'session' ? 'session' : 'window') + ' yet. Tap to change the window or the exercises.</span></span>' + I.fwd + '</button></section>';
     var last = ok[ok.length - 1], first = ok[0], ch = last.v - first.v;
-    return h + '<button type="button" class="dotsbody" data-act="openP4p"><span class="dl"><span class="dbig"><b class="num">' + thou(last.v) + '</b><span class="u">P4P</span>' + (ok.length > 1 && Math.abs(ch) >= 1 ? '<span class="num ' + (ch > 0 ? 'up' : 'dn') + '">' + (ch > 0 ? '↑ ' : '↓ ') + thou(Math.abs(ch)) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</span>' +
+    return h + '<button type="button" class="dotsbody" data-act="openP4p"><span class="dl"><span class="dbig"><b class="num">' + thou(last.v) + '</b><span class="u">P4P</span>' + (ok.length > 1 && Math.abs(ch) >= 1 ? '<span class="num ' + (ch > 0 ? 'up' : 'dn') + '">' + (ch > 0 ? '↑ ' : '↓ ') + thou(Math.abs(ch)) + ' (' + pctTxt(ch / first.v * 100) + ') since ' + fmtShort(first.d) + '</span>' : '') + '</span>' +
       '<span class="hint">' + (D.plan ? 'Your plan’s exercises' : 'Your chosen exercises') + ', best set of each, scored for your size' + '</span>' + '</span>' + sparkline(ok.slice(-12)) + I.fwd + '</button></section>';
   }
   var P4P_SH = [1, .78, .6, .46, .36, .28, .22, .17];
   function viewP4p(st) {
     var win = p4pWin(), D = p4pSeries(st, win), ok = D.pts.filter(function (p) { return p.v != null; }), lastAny = D.pts[D.pts.length - 1];
     var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">Pound-for-pound</span><h1 class="title">P4P total</h1></div></header>';
-    h += '<section class="card"><div class="mhead"><button type="button" class="pick" data-act="p4pPick" aria-label="Exercises: ' + D.ids.length + '. Change"><span>' + (D.plan ? 'Your plan' : 'Your choice') + ' · ' + D.ids.length + ' exercises</span>' + I.down + '</button></div>' +
+    h += '<section class="card"><div class="mhead"><button type="button" class="pick" data-act="p4pPick" aria-label="Exercises: ' + D.ids.length + '. Change"><span>' + (D.plan ? 'Your plan' : 'Your choice') + ' · ' + (D.ids.length === 1 ? esc(st.EX[D.ids[0]].name) : D.ids.length + ' exercises') + '</span>' + I.down + '</button></div>' +
       '<div class="unitsw p4pwin" role="group" aria-label="Best set from">' + P4P_WINS.map(function (k) { var on = k[0] === win; return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-act="p4pWin" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     if (!ok.length) return h + '<p class="hint gnote">No point yet where every chosen exercise has a set in ' + p4pWinTxt(win, D.N) + '. ' + (win === 'session' ? 'Session only works for exercises you do on the same day; try Cycle.' : 'Try a longer window, or fewer exercises.') + '</p></section>';
     var last = ok[ok.length - 1], first = ok[0], ch = last.v - first.v, stale = lastAny.v == null;
-    h += '<div class="gstat"><div class="gstat-line"><b class="num">' + thou(last.v) + '</b><span class="u">P4P total</span>' + (ok.length > 1 && Math.abs(ch) >= 1 ? '<span class="' + (ch > 0 ? 'up' : 'dn') + ' num">' + (ch > 0 ? '↑ ' : '↓ ') + thou(Math.abs(ch)) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
-      '<p class="hint">Best set of each exercise from ' + p4pWinTxt(win, D.N) + ', ' + fmtDay(last.d, true) + '.' + (stale ? ' Since then: no ' + listAnd(lastAny.miss.map(function (id) { return esc(st.EX[id].name); })) + ' in the window, so no newer total.' : '') + '</p></div>';
-    if (ok.length > 1) h += strengthChart(ok.map(function (p) { return { d: p.d, v: p.v, src: p }; }), false, null, function (v) { return thou(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + (q.w.label ? ' · ' + esc(q.w.label) : '') + '</b><span>P4P <b class="num">' + thou(q.v) + '</b></span>'; }, null, { ax: thou });
+    h += '<div class="gstat"><div class="gstat-line"><b class="num">' + thou(last.v) + '</b><span class="u">P4P total</span>' + (ok.length > 1 && Math.abs(ch) >= 1 ? '<span class="' + (ch > 0 ? 'up' : 'dn') + ' num">' + (ch > 0 ? '↑ ' : '↓ ') + thou(Math.abs(ch)) + ' (' + pctTxt(ch / first.v * 100) + ') since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
+      '<p class="hint">Best set ' + (D.ids.length > 1 ? 'of each exercise ' : '') + 'from ' + p4pWinTxt(win, D.N) + ', ' + fmtDay(last.d, true) + '.' + (stale ? ' Since then: no ' + listAnd(lastAny.miss.map(function (id) { return esc(st.EX[id].name); })) + ' in the window, so no newer total.' : '') + '</p></div>';
+    if (ok.length > 1) h += strengthChart(ok.map(function (p) { return { d: p.d, v: p.v, src: p }; }), false, null, function (v) { return thou(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + (q.w.label ? ' · ' + esc(q.w.label) : '') + '</b><span>P4P <b class="num">' + thou(q.v) + '</b></span><span class="num">' + pctTxt((q.v / first.v - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'; }, null, { ax: thou });
     h += '<p class="hint gnote">Only your best set counts: more sets or sessions never add to it. Sets over ' + P4P_REPS + ' reps count as if you’d stopped at ' + P4P_REPS + ', because estimates from high-rep sets run high.</p></section>';
     // what it's made of
     var rows = D.ids.map(function (id) { return { id: id, q: last.parts[id] }; }).sort(function (u, v) { return v.q.p - u.q.p; });
+    if (rows.length > 1) {
     h += '<section class="card"><h2 class="section-title">What it’s made of</h2><div class="p4pbar" aria-hidden="true">' + rows.map(function (r, i) { return '<i style="width:' + (r.q.p / last.v * 100).toFixed(2) + '%;opacity:' + P4P_SH[Math.min(i, P4P_SH.length - 1)] + '"></i>'; }).join('') + '</div>';
     var top2 = rows.slice(0, 2), share2 = (top2[0].q.p + (top2[1] ? top2[1].q.p : 0)) / last.v;
     h += '<p class="hint">' + listAnd(top2.map(function (r) { return esc(st.EX[r.id].name); })) + ' make' + (top2.length === 1 ? 's' : '') + ' up ' + Math.round(share2 * 100) + '% of your total: heavier lifts count for more in a total.</p><div class="dparts">' + rows.map(function (r, i) {
       return '<button type="button" class="sess" data-act="openEx" data-id="' + esc(r.id) + '"><span class="sw" style="opacity:' + P4P_SH[Math.min(i, P4P_SH.length - 1)] + '"></span><span class="mid"><b>' + esc(st.EX[r.id].name) + '</b><span>' + numFmt(r.q.s.w) + ' kg × ' + r.q.s.r + ', ' + fmtShort(r.q.d) + (r.q.w.label ? ' · ' + esc(r.q.w.label) : '') + (r.q.capped ? ' · counted as ' + P4P_REPS : '') + '</span></span><span class="num rt">' + thou(r.q.p) + ' <span class="hint">' + Math.round(r.q.p / last.v * 100) + '%</span>' + I.fwd + '</span></button>';
     }).join('') + '<div class="sess dtotal"><span class="mid"><b>Total</b></span><span class="num rt">' + thou(last.v) + '</span></div></div></section>';
+    }
     h += '<section class="card"><h2 class="section-title">How is this worked out?</h2>' +
       '<p class="hint">Each exercise’s <b>P4P</b> is its best estimated one-rep max in the window, scaled to an average-weight ' + (dotsSex() === 'f' ? 'woman (' + ADJ_REF.f : 'man (' + ADJ_REF.m) + ' kg) using your trend weight that day, × 10. The total adds them up.</p>' +
       '<p class="hint"><b>Comparing with a friend</b> is fair when you both pick the same exercises, the same window and do them the same way, and you’re the same sex. Totals of different exercise lists can’t be compared.</p>' +
@@ -3210,12 +3168,8 @@
       var ca = lifts.map(function (l) { var b0 = l.a.bw || bwOn(l.a.d), b1 = l.z.bw || bwOn(l.z.d); return b0 && b1 ? (1 + l.ch) * Math.pow(b0 / b1, ADJ_EXP) - 1 : null; }).filter(function (v) { return v != null; }).sort(function (u, v) { return u - v; });
       if (ca.length === lifts.length) { var k2 = ca.length >> 1; o.typAdj = ca.length % 2 ? ca[k2] : (ca[k2 - 1] + ca[k2]) / 2; }
       o.S = o.typ >= 0.01 && o.up > o.down ? 'up' : o.typ <= -0.01 && o.down > o.up ? 'down' : 'flat';
-      // a strength line for the sparkline: the average change so far across these lifts, session by session
-      var base = {}, cur = {}, ids = lifts.map(function (l) { base[l.id] = l.a.v; cur[l.id] = 0; return l.id; });
-      o.sPts = sess.slice().sort(function (u, v) { return u.date < v.date ? -1 : 1; }).map(function (w) {
-        ids.forEach(function (id) { (st.series[id] || []).forEach(function (q) { if (q.w === w) cur[id] = q.v / base[id] - 1; }); });
-        return { v: ids.reduce(function (s2, id) { return s2 + cur[id]; }, 0) / ids.length };
-      });
+      // the sparkline: the same line as All your lifts over these 4 weeks (the middle lift at each session; its last point is the headline)
+      o.sPts = sizeLine(st, from).pts.map(function (q) { return { v: q.p / 100 }; });
     }
     o.ready = o.sReady && (o.wReady || !S.weights.length);
     if (o.ready) o.v = iwVerdict(goal, o.wReady ? o.W : null, o.S);
@@ -4483,7 +4437,6 @@
         '<p><b>P4P</b> (pound-for-pound) is a score for comparing with someone else: roughly what an average-weight ' + (dotsSex() === 'f' ? 'woman (' + ADJ_REF.f : 'man (' + ADJ_REF.m) + ' kg) as strong as you would lift, × 10. A higher score means stronger for your size. Compare the same exercise, done the same way, with someone of the same sex, and treat a gap of 10–20 points as a draw. It isn’t a weight, and scores for different exercises can’t be compared.</p>');
     },
     openDots: function () { gymPush('dots'); },
-    openSize: function () { gymPush('size'); },
     openP4p: function () { gymPush('p4p'); },
     p4pWin: function (el) { S.p4pWin = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=p4pWin][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     p4pPick: function () {
@@ -4492,8 +4445,8 @@
       var big = ['squat', 'bench', 'deadlift'].map(function (k) { return dotsBigs(st)[k]; }).filter(function (id) { return id && data[id]; });
       var row = function (id) { var on = cur.indexOf(id) >= 0; return '<button type="button" class="pickrow p4pchk' + (on ? ' on' : '') + '" role="checkbox" aria-checked="' + on + '" data-id="' + esc(id) + '"><span class="box" aria-hidden="true">' + I.check + '</span><span class="grow">' + esc(st.EX[id].name) + '</span>' + (planIds.indexOf(id) >= 0 ? '<span class="pr-r">in your plan</span>' : '') + '</button>'; };
       sheet('Exercises in your total', '<div class="chips p4pq"><button type="button" class="p4pqb" data-q="plan">Your plan</button>' + (big.length === 3 ? '<button type="button" class="p4pqb" data-q="big">Big three</button>' : '') + '<button type="button" class="p4pqb" data-q="all">All</button><button type="button" class="p4pqb" data-q="none">Clear</button></div>' +
-        '<div class="picklist">' + all.map(row).join('') + '</div><p class="hint p4pmin" hidden>Pick at least two.</p>', {
-        ok: 'Done', check: function (bk) { var n = bk.querySelectorAll('.p4pchk.on').length; bk.querySelector('.p4pmin').hidden = n >= 2; return n >= 2; },
+        '<div class="picklist">' + all.map(row).join('') + '</div><p class="hint p4pmin" hidden>Pick at least one.</p>', {
+        ok: 'Done', check: function (bk) { var n = bk.querySelectorAll('.p4pchk.on').length; bk.querySelector('.p4pmin').hidden = n >= 1; return n >= 1; },
         onOk: function (bk) {
           var ids = [].map.call(bk.querySelectorAll('.p4pchk.on'), function (b) { return b.dataset.id; });
           var same = ids.length === planIds.length && ids.every(function (id) { return planIds.indexOf(id) >= 0; });
