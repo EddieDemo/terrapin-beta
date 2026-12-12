@@ -1333,3 +1333,22 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .iw-row .iw-l > .hint + .hint { margin-top: -2px; }
 .dotscard .dl > .hint + .hint { margin-top: -4px; }
 .iw-row .iw-l > .hint:first-child { margin-bottom: 2px; }
+
+/* P4P total */
+.p4pwin { display: flex; margin-top: var(--s3); }
+.p4pwin button { flex: 1; }
+.p4pbar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: var(--s3) 0 var(--s2); gap: 2px; }
+.p4pbar i { display: block; background: var(--accent); }
+.dparts .sw { width: 10px; height: 10px; border-radius: 3px; background: var(--accent); flex: none; margin-right: var(--s3); }
+.dparts .rt .hint { margin-left: 4px; }
+.p4pq { display: flex; flex-wrap: wrap; gap: var(--s2); margin-bottom: var(--s3); }
+.p4pchk { justify-content: flex-start; }
+.p4pchk .grow { flex: 1; }
+.p4pchk .box { width: 22px; height: 22px; border-radius: 6px; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.p4pchk .box svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: 0; }
+.p4pchk.on .box { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+.p4pchk.on .box svg { opacity: 1; }
+.p4pmin { color: var(--fast); margin-top: var(--s2); }
+.p4pqb { border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-small); font-weight: 600; height: 32px; padding: 0 12px; border-radius: 16px; }
+.pickrow.p4pchk.on { background: transparent; color: var(--text); font-weight: 400; }
+.p4pchk { gap: var(--s3); }
