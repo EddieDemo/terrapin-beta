@@ -1352,3 +1352,25 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .p4pqb { border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-small); font-weight: 600; height: 32px; padding: 0 12px; border-radius: 16px; }
 .pickrow.p4pchk.on { background: transparent; color: var(--text); font-weight: 400; }
 .p4pchk { gap: var(--s3); }
+
+/* the 4-week pace under this week's change */
+.hero-pace { margin-top: 4px; font-size: var(--fs-small); color: var(--soft); }
+.hero-pace b { font-weight: 700; color: var(--text); }
+.hero-pace b.fast { color: var(--fast); } .hero-pace b.in { color: var(--steady); } .hero-pace b.slow { color: var(--muted); }
+.tile .v.nowrap { white-space: nowrap; }
+/* achievement rows: First on / Latest on / Lifts so far */
+.mtx .achl { display: block; color: var(--soft); }
+.mtx .achl:first-of-type { margin-top: 2px; }
+.mtx .achl b { color: var(--text); font-weight: 600; }
+
+/* DOTS markers on the chart */
+.gchart .mkline { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 4; opacity: .7; }
+.gchart .mklab { fill: var(--muted); }
+
+/* one exercise list: sort chips and the 4-week change on each row */
+.liftsort { display: flex; margin: 0 0 var(--s2); }
+.liftsort button { flex: 1; }
+.liftrow .lr-ch { display: block; font-size: var(--fs-small); font-weight: 700; color: var(--soft); }
+.liftrow .lr-ch.up { color: var(--steady); } .liftrow .lr-ch.down { color: var(--fast); }
+.liftrow .lr-ch .hint { font-weight: 400; }
+#liftlist { scroll-margin-top: 84px; }
