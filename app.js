@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.71';
+  var VERSION = '2.73';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2170,7 +2170,7 @@
   function scIdle() { return 'Touch and drag the chart to see each point'; }
   function strengthChart(pts, rel, bands, endLab, tip, alt, o) {
     o = o || {};
-    var W = 326, H = 170, PL = 6, PR = 34, PT = 22, PB = 24, FS = 12, fmtV = o.ax || (rel ? function (v) { return numFmt(v) + '×'; } : numFmt);
+    var W = 326, H = 170, PL = o.left ? (o.leftW || 34) : 6, PR = 34, PT = 22, PB = 24, FS = 12, GX = o.left ? PL - 6 : 0, fmtV = o.ax || (rel ? function (v) { return numFmt(v) + '×'; } : numFmt);
     var x0 = dn(pts[0].d), x1 = dn(pts[pts.length - 1].d), single = x1 === x0;
     var vs = pts.map(function (p) { return p.v; }).concat(alt ? alt.map(function (q) { return q.v; }) : []).concat(o.extend || []), lo = Math.min.apply(null, vs), hi = Math.max.apply(null, vs);
     var span = Math.max(hi - lo, rel ? 0.1 : 4), step = (rel ? [0.05, 0.1, 0.25, 0.5, 1] : [1, 2, 2.5, 5, 10, 20, 25, 50, 100]).filter(function (s) { return span * 1.4 / s <= 4; })[0] || (rel ? 2 : 200);
@@ -2179,7 +2179,7 @@
     var X = function (d) { return single ? (PL + W - PR) / 2 : PL + (dn(d) - x0) / (x1 - x0) * (W - PL - PR); };
     var Y = function (v) { return PT + (hi - v) / (hi - lo) * (H - PT - PB); };
     var s = '<svg class="gchart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated one-rep max over time, from ' + f1(pts[0].v) + ' to ' + f1(pts[pts.length - 1].v) + ' kg">';
-    for (var v = lo; v <= hi + 1e-9; v += step) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="grid"/><text x="' + W + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="ax">' + fmtV(Math.round(v * 100) / 100) + '</text>';
+    for (var v = lo; v <= hi + 1e-9; v += step) s += '<line x1="' + GX + '" x2="' + (W - PR + 6) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '" class="grid"/><text x="' + W + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end" class="ax">' + fmtV(Math.round(v * 100) / 100) + '</text>' + (o.left ? '<text x="0" y="' + (Y(v) + 4).toFixed(1) + '" class="ax axl">' + o.left(v) + '</text>' : '');
     if (bands) {
       var edges = [[lo, 'Starting']].concat(bands.map(function (b) { return [b[0], b[1]]; })).concat([[Infinity, '']]);
       for (var bi = 0; bi < edges.length - 1; bi++) {
@@ -2189,8 +2189,8 @@
         if (bi > 0) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(b0).toFixed(1) + '" y2="' + Y(b0).toFixed(1) + '" class="bandline"/>';
       }
     }
-    (o.marks || []).forEach(function (mk) { if (mk.v > lo && mk.v < hi) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(mk.v).toFixed(1) + '" y2="' + Y(mk.v).toFixed(1) + '" class="mkline"/><text x="4" y="' + (Y(mk.v) - 5).toFixed(1) + '" class="ax mklab">' + mk.t + '</text>'; });
-    if (o.zero && lo < 0 && hi > 0) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" class="zline"/><text x="' + (W - PR - 4) + '" y="' + (Y(0) + 15).toFixed(1) + '" text-anchor="end" class="ax">' + o.zero + '</text>';
+    (o.marks || []).forEach(function (mk) { if (mk.v > lo && mk.v < hi) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(mk.v).toFixed(1) + '" y2="' + Y(mk.v).toFixed(1) + '" class="mkline"/><text x="' + (o.left ? W - PR - 4 : 4) + '" y="' + (Y(mk.v) - 5).toFixed(1) + '"' + (o.left ? ' text-anchor="end"' : '') + ' class="ax mklab">' + mk.t + '</text>'; });
+    if (o.zero && lo < 0 && hi > 0) s += '<line x1="' + GX + '" x2="' + (W - PR + 6) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" class="zline"/><text x="' + (W - PR - 4) + '" y="' + (Y(0) + 15).toFixed(1) + '" text-anchor="end" class="ax">' + o.zero + '</text>';
     if (rel && !bands && lo < 1 && hi > 1) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(1).toFixed(1) + '" y2="' + Y(1).toFixed(1) + '" class="bwline"/><text x="4" y="' + (Y(1) - 5).toFixed(1) + '" class="ax">Your bodyweight</text>';
     s += '<text x="' + X(pts[0].d).toFixed(1) + '" y="' + (H - 6) + '" class="ax"' + (single ? ' text-anchor="middle"' : '') + '>' + fmtShort(pts[0].d) + '</text>';
     if (!single) s += '<text x="' + X(pts[pts.length - 1].d).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="end" class="ax">' + fmtShort(pts[pts.length - 1].d) + '</text>';
@@ -2236,18 +2236,18 @@
     var best = pts.reduce(function (a, p) { return p.v > a.v ? p : a; }), first = pts[0], ch = best.v - first.v;
     var chip = function (v, lab, on) { return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-act="strUnit" data-v="' + v + '">' + lab + '</button>'; };
     var h = '<section class="card"><div class="mhead">' + (fixed ? '<h2 class="section-title">Estimated max</h2>' : '<button type="button" class="pick" data-act="pickEx" aria-label="Exercise: ' + esc(x.name) + '. Change"><span>' + esc(x.name) + '</span>' + I.down + '</button>') +
-      (canBw || canSz ? '<div class="unitsw" role="group" aria-label="Show">' + chip('kg', 'kg', !bw && !sz) + (canBw ? chip('bw', '× body', bw) : '') + (canSz ? chip('size', 'For your size', sz) : '') + '</div>' : '<span class="hint">' + pts.length + (pts.length === 1 ? ' session' : ' sessions') + '</span>') + '</div>';
+      (canBw || canSz ? '<div class="unitsw" role="group" aria-label="Show">' + chip('kg', 'kg', !bw && !sz) + (canBw ? chip('bw', '× body', bw) : '') + (canSz ? chip('size', 'P4P', sz) : '') + '</div>' : '<span class="hint">' + pts.length + (pts.length === 1 ? ' session' : ' sessions') + '</span>') + '</div>';
     if (sz) {
       var bp = all.filter(function (p) { return p.bw; }), b0 = bp[0], a0 = adjAt(b0.v, b0.bw);
       var zp = bp.map(function (p) { var av = adjAt(p.v, p.bw); return { d: p.d, v: (av / a0 - 1) * 100, pl: (p.v / b0.v - 1) * 100, p4p: p4p(p.v, p.bw), kg: p.v, bw: p.bw, w: p.w, s: p.s }; });
       var zl = zp[zp.length - 1];
-      return h + '<div class="gstat"><div class="gstat-line"><b class="num">' + pctTxt(zl.v) + '</b><span class="u">for your size, since ' + fmtShort(b0.d) + '</span></div>' +
-        '<p class="hint">Plain <b class="num">' + pctTxt(zl.pl) + '</b> · your weight ' + f1(b0.bw) + ' → ' + f1(zl.bw) + ' kg</p>' +
-        '<p class="hint">Pound-for-pound score <b class="num p4p">P4P ' + zl.p4p + '</b></p></div>' +
-        strengthChart(zp, false, null, function (v) { return pctTxt(v); }, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>For your size <b class="num">' + pctTxt(p.v) + '</b></span><span class="num">Plain ' + pctTxt(p.pl) + ' · P4P ' + p.p4p + '</span>'; },
-          zp.map(function (p) { return { d: p.d, v: p.pl }; }), { ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started' }) +
-        '<div class="legend"><span><i class="a"></i>For your size</span><span><i class="dsh"></i>Plain</span><button type="button" class="linkbtn sizehow" data-act="sizeHow">How is this worked out?</button></div>' +
-        '<p class="hint gnote">Change since your first session, with your weight change taken into account. While you gain weight, the solid line rises more slowly than the dashed one: that gap is size, not lost strength.</p></section>';
+      var base = a0 * 10; // P4P at your first session: the % axis and the P4P axis are the same line
+      return h + '<div class="gstat"><div class="gpair"><div><b class="num">' + zl.p4p + '</b><span class="u">P4P</span></div><div><b class="num">' + pctTxt(zl.v) + '</b><span class="u">since ' + fmtShort(b0.d) + '</span></div></div>' +
+        '<p class="hint">Plain <b class="num">' + pctTxt(zl.pl) + '</b> · your weight ' + f1(b0.bw) + ' → ' + f1(zl.bw) + ' kg</p></div>' +
+        strengthChart(zp, false, null, function (v) { return pctTxt(v); }, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>P4P <b class="num">' + p.p4p + '</b> · ' + pctTxt(p.v) + '</span><span class="num">Plain ' + pctTxt(p.pl) + '</span>'; },
+          zp.map(function (p) { return { d: p.d, v: p.pl }; }), { ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(base * (1 + v / 100))); } }) +
+        '<div class="legend"><span><i class="a"></i>P4P</span><span><i class="dsh"></i>Plain</span><button type="button" class="linkbtn sizehow" data-act="sizeHow">How is this worked out?</button></div>' +
+        '<p class="hint gnote">P4P on the left, change since your first session on the right: the same line in two units. While you gain weight, the solid line rises more slowly than the dashed one: that gap is size, not lost strength.</p></section>';
     }
     var big0 = bigOf(id, x), nowBw = bwNow(), stBands = bw && big0 && stdOn() && nowBw ? stdAt(big0, nowBw).map(function (t, k) { return [t / nowBw, LEVELS[k]]; }) : null;
     if (bw) h += '<div class="gstat"><div class="gstat-line"><b class="num">' + x2(best.v) + '</b><span class="u">bodyweight, e1RM</span>' + (pts.length > 1 && ch > 0.005 ? '<span class="up num">↑ ' + x2(ch) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
@@ -3025,13 +3025,15 @@
     var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">Big three</span><h1 class="title">Estimated DOTS</h1></div></header>';
     var winChips = '<div class="unitsw p4pwin" role="group" aria-label="Best set from">' + P4P_WINS.map(function (k) { var on = k[0] === D.win; return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-act="dotsWin" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     if (!pts.length) return h + '<section class="card">' + winChips + '<p class="hint gnote">No point yet where squat, bench and deadlift all have a set in ' + p4pWinTxt(D.win, D.N) + '. ' + (D.win === 'session' ? 'Session only works if you do all three on the same day; try Cycle.' : 'Try a longer window.') + '</p></section>';
-    var run = 0, cp = pts.map(function (p) { var v = kg ? p.tot : p.v, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: v, pr: pr, src: p }; });
+    var run = 0, cp = pts.map(function (p) { var v = kg ? p.tot : p.v, pr = v > run + 1e-9; if (pr) run = v; return { d: p.d, v: kg ? v : (v / pts[0].v - 1) * 100, pr: pr, src: p }; });
     var last = pts[pts.length - 1], first = pts[0];
     h += '<section class="card"><div class="mhead"><h2 class="section-title">' + (kg ? 'Big-three total' : 'Strength for your size') + '</h2><div class="unitsw" role="group" aria-label="Show"><button type="button" class="' + (kg ? '' : 'on') + '" aria-pressed="' + !kg + '" data-act="dotsUnit" data-v="dots">DOTS</button><button type="button" class="' + (kg ? 'on' : '') + '" aria-pressed="' + kg + '" data-act="dotsUnit" data-v="kg">Total kg</button></div></div>' + winChips +
-      '<div class="gstat"><div class="gstat-line"><b class="num">' + (kg ? numFmt(Math.round(last.tot)) : '≈' + Math.round(last.v)) + '</b><span class="u">' + (kg ? 'kg, e1RM total' : 'estimated DOTS') + '</span>' +
-      (pts.length > 1 ? (kg ? chgTxt(last.tot - first.tot, first.tot, ' kg', first.d) : chgTxt(last.v - first.v, first.v, '', first.d)) : '') + '</div>' +
-      (kg ? '' : '<p class="hint num">' + markLine(last, sex) + '.</p>') + '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '.</p><p class="hint num">' + totLine(last.tot, last.bw) + '.</p><p class="hint">Best set of each lift from ' + p4pWinTxt(D.win, D.N) + '.</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return '≈' + Math.round(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + '</b>' + (kg ? '<span>Total <b class="num">' + numFmt(Math.round(q.tot)) + ' kg</b></span><span class="num">≈' + Math.round(q.v) + ' DOTS</span>' : '<span><b class="num">≈' + Math.round(q.v) + '</b> DOTS</span><span class="num">' + numFmt(Math.round(q.tot)) + ' kg at ' + f1(q.bw) + ' kg</span>') + (q === first ? '' : '<span class="num">' + pctTxt(((kg ? q.tot / first.tot : q.v / first.v) - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'); }, null, kg ? {} : (function () { var k = dotsMark(last.v, last.bw, last.tot, sex); return { marks: k.M.map(function (v) { return { v: v, t: String(v) }; }), extend: k.next ? [k.next.v] : [] }; })()) +
-      '<p class="hint gnote">' + (kg ? 'Your best e1RMs added together. Your weight isn’t taken into account here; switch to DOTS to see strength for your size.' : 'Each point uses your best e1RM for each lift from ' + p4pWinTxt(D.win, D.N) + ', scored against your trend weight. While you gain weight, DOTS rises more slowly than your total: that gap is size, not lost strength.') + '</p></section>';
+      '<div class="gstat">' + (!kg && pts.length > 1 ? '<div class="gpair"><div><b class="num">≈' + Math.round(last.v) + '</b><span class="u">DOTS</span></div><div><b class="num">' + pctTxt((last.v / first.v - 1) * 100) + '</b><span class="u">since ' + fmtShort(first.d) + '</span></div></div>' +
+        '<p class="hint num">' + (Math.abs(last.v - first.v) >= 0.5 ? (last.v > first.v ? '↑ ' : '↓ ') + Math.round(Math.abs(last.v - first.v)) + ' points since ' + fmtShort(first.d) : 'No change since ' + fmtShort(first.d)) + '</p>' :
+        '<div class="gstat-line"><b class="num">' + (kg ? numFmt(Math.round(last.tot)) : '≈' + Math.round(last.v)) + '</b><span class="u">' + (kg ? 'kg, e1RM total' : 'estimated DOTS') + '</span>' +
+      (pts.length > 1 ? (kg ? chgTxt(last.tot - first.tot, first.tot, ' kg', first.d) : chgTxt(last.v - first.v, first.v, '', first.d)) : '') + '</div>') +
+      (kg ? '' : '<p class="hint num">' + markLine(last, sex) + '.</p>') + '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '.</p><p class="hint num">' + totLine(last.tot, last.bw) + '.</p><p class="hint">Best set of each lift from ' + p4pWinTxt(D.win, D.N) + '.</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return pctTxt(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + '</b>' + (kg ? '<span>Total <b class="num">' + numFmt(Math.round(q.tot)) + ' kg</b></span><span class="num">≈' + Math.round(q.v) + ' DOTS</span>' : '<span><b class="num">≈' + Math.round(q.v) + '</b> DOTS · ' + pctTxt((q.v / first.v - 1) * 100) + '</span><span class="num">' + numFmt(Math.round(q.tot)) + ' kg at ' + f1(q.bw) + ' kg</span>') + (q === first || !kg ? '' : '<span class="num">' + pctTxt((q.tot / first.tot - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'); }, null, kg ? {} : (function () { var k = dotsMark(last.v, last.bw, last.tot, sex), P = function (v) { return (v / first.v - 1) * 100; }; return { marks: k.M.map(function (v) { return { v: P(v), t: String(v) }; }), extend: k.next ? [P(k.next.v)] : [], ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(first.v * (1 + v / 100))); } }; })()) +
+      '<p class="hint gnote">' + (kg ? 'Your best e1RMs added together. Your weight isn’t taken into account here; switch to DOTS to see strength for your size.' : 'DOTS on the left, change since ' + fmtShort(first.d) + ' on the right: the same line in two units. Each point uses your best e1RM for each lift from ' + p4pWinTxt(D.win, D.N) + ', scored against your trend weight. While you gain weight, DOTS rises more slowly than your total: that gap is size, not lost strength.') + '</p></section>';
     // what it's made of, today
     h += '<section class="card"><h2 class="section-title">Your latest score is made of</h2><div class="dparts">' + ['squat', 'bench', 'deadlift'].map(function (k) {
       var q = last.parts[k], x = st.EX[D.bigs[k]];
@@ -3120,9 +3122,12 @@
       '<div class="unitsw p4pwin" role="group" aria-label="Best set from">' + P4P_WINS.map(function (k) { var on = k[0] === win; return '<button type="button" class="' + (on ? 'on' : '') + '" aria-pressed="' + on + '" data-act="p4pWin" data-v="' + k[0] + '">' + k[1] + '</button>'; }).join('') + '</div>';
     if (!ok.length) return h + '<p class="hint gnote">No point yet where every chosen exercise has a set in ' + p4pWinTxt(win, D.N) + '. ' + (win === 'session' ? 'Session only works for exercises you do on the same day; try Cycle.' : 'Try a longer window, or fewer exercises.') + '</p></section>';
     var last = ok[ok.length - 1], first = ok[0], ch = last.v - first.v, stale = lastAny.v == null;
-    h += '<div class="gstat"><div class="gstat-line"><b class="num">' + thou(last.v) + '</b><span class="u">P4P total</span>' + (ok.length > 1 ? chgTxt(ch, first.v, '', first.d) : '') + '</div>' +
+    h += '<div class="gstat">' + (ok.length > 1 ? '<div class="gpair"><div><b class="num">' + thou(last.v) + '</b><span class="u">P4P</span></div><div><b class="num">' + pctTxt(ch / first.v * 100) + '</b><span class="u">since ' + fmtShort(first.d) + '</span></div></div>' +
+      '<p class="hint num">' + (Math.abs(ch) >= 1 ? (ch > 0 ? '↑ ' : '↓ ') + thou(Math.abs(ch)) + ' points since ' + fmtShort(first.d) : 'No change since ' + fmtShort(first.d)) + '</p>' : '<div class="gstat-line"><b class="num">' + thou(last.v) + '</b><span class="u">P4P total</span></div>') +
       '<p class="hint">Best set ' + (D.ids.length > 1 ? 'of each exercise ' : '') + 'from ' + p4pWinTxt(win, D.N) + ', ' + fmtDay(last.d, true) + '.' + (stale ? ' Since then: no ' + listAnd(lastAny.miss.map(function (id) { return esc(st.EX[id].name); })) + ' in the window, so no newer total.' : '') + '</p></div>';
-    if (ok.length > 1) h += strengthChart(ok.map(function (p) { return { d: p.d, v: p.v, src: p }; }), false, null, function (v) { return thou(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + (q.w.label ? ' · ' + esc(q.w.label) : '') + '</b><span>P4P <b class="num">' + thou(q.v) + '</b></span><span class="num">' + pctTxt((q.v / first.v - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'; }, null, { ax: thou });
+    if (ok.length > 1) h += strengthChart(ok.map(function (p) { return { d: p.d, v: (p.v / first.v - 1) * 100, src: p }; }), false, null, function (v) { return pctTxt(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + (q.w.label ? ' · ' + esc(q.w.label) : '') + '</b><span>P4P <b class="num">' + thou(q.v) + '</b> · ' + pctTxt((q.v / first.v - 1) * 100) + '</span>'; }, null,
+      { ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return thou(first.v * (1 + v / 100)); }, leftW: 44 }) +
+      '<p class="hint gnote">P4P total on the left, change since ' + fmtShort(first.d) + ' on the right: the same line in two units.</p>';
     h += '<p class="hint gnote">Only your best set counts: more sets or sessions never add to it. Sets over ' + P4P_REPS + ' reps count as if you’d stopped at ' + P4P_REPS + ', because estimates from high-rep sets run high.</p></section>';
     // what it's made of
     var rows = D.ids.map(function (id) { return { id: id, q: last.parts[id] }; }).sort(function (u, v) { return v.q.p - u.q.p; });
@@ -4462,9 +4467,9 @@
     msTab: function (el) { S.ui.msTab = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=msTab][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     openMs: function () { gymPush('milestones'); },
     sizeHow: function () {
-      sheet('For your size', '<p><b>kg</b> is your estimated one-rep max: what your best set says you could lift once.</p>' +
+      sheet('P4P and strength for your size', '<p><b>kg</b> is your estimated one-rep max: what your best set says you could lift once.</p>' +
         '<p><b>× body</b> (barbell lifts) divides it by your trend weight that day. Simple, but it flatters lighter lifters and slips as you gain.</p>' +
-        '<p><b>For your size</b> shows how much stronger you’ve got since your first session, with your weight change taken into account: your change × (starting weight ÷ current weight)<sup>0.67</sup>. Strength grows with roughly the two-thirds power of body mass, which is how sports scientists compare people of different sizes. While you gain weight, the solid line rises more slowly than the dashed one; the gap is size, not lost strength.</p>' +
+        '<p><b>P4P</b> view: your % change is how much stronger you’ve got since your first session for your size, with your weight change taken into account: your change × (starting weight ÷ current weight)<sup>0.67</sup>. Strength grows with roughly the two-thirds power of body mass, which is how sports scientists compare people of different sizes. While you gain weight, the solid line rises more slowly than the dashed one; the gap is size, not lost strength.</p>' +
         '<p><b>P4P</b> (pound-for-pound) is a score for comparing with someone else: roughly what an average-weight ' + (dotsSex() === 'f' ? 'woman (' + ADJ_REF.f : 'man (' + ADJ_REF.m) + ' kg) as strong as you would lift, × 10. A higher score means stronger for your size. Compare the same exercise, done the same way, with someone of the same sex, and treat a gap of 10–20 points as a draw. It isn’t a weight, and scores for different exercises can’t be compared.</p>');
     },
     openDots: function () { gymPush('dots'); },
