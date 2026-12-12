@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.66';
+  var VERSION = '2.67';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -35,6 +35,7 @@
         if (s.training && planIds(s.training)) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
         s.theme = s.theme || 'auto';
         s.tone = s.tone || 'calm';
+        if (s.gymStd === 'off') s.gymStd = s.dotsSex === 'm' || s.dotsSex === 'f' ? s.dotsSex : null; // 2.67: benchmarks can't be switched off; DOTS's choice carries over, otherwise Lifts asks again
         return s;
       }
     } catch (e) {}
@@ -1445,7 +1446,7 @@
       '<div class="field"><span class="lbl">Units</span>' + seg('units', [['kg', 'kg'], ['st', 'st &amp; lb'], ['lb', 'lb']], p.units, true) + '</div></section>';
     h += '<section class="card"><h2 class="section-title">Gym</h2><div class="group"><div class="lrow"><span class="lbl">Include Gym Tracker</span>' + seg('gym', [['0', 'Off'], ['1', 'On']], S.gym ? '1' : '0') + '</div>' +
       '<p class="hint">Adds a Gym button next to settings for logging workouts. Turning it off hides it but keeps anything you’ve logged.</p></div>' +
-      (S.gym ? '<div class="group"><span class="lbl">Benchmarks for</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s'], ['off', 'Off']], stdOn() ? S.gymStd : 'off', true) +
+      (S.gym ? '<div class="group"><span class="lbl">Benchmarks for</span>' + seg('gymStd', [['m', 'Men’s'], ['f', 'Women’s']], stdOn() ? S.gymStd : null, true) +
         '<p class="hint">Beginner to Elite for squat, bench and deadlift, as multiples of your bodyweight. They’re common coaching rules of thumb, not a ranking against other lifters. Men’s and women’s benchmarks differ; DOTS uses this choice too.</p></div>' : '') +
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
         '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and Total achievements, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
@@ -1868,11 +1869,6 @@
         var bestE = null, bestS = null, cur = run[e.ex] || 0; // a PR has to beat everything before it, including earlier sets today
         e.sets.forEach(function (s, si) {
           var k = setKg(x, s, bwC); kg += k;
-          if (big && bwW && s.w > 0 && s.r > 0 && !w.partial) { // bodyweight milestones: the weight on the bar, against your trend that day
-            var ratio = s.w / bwW, bm = st.bwMs[big] = st.bwMs[big] || { best: null, unlock: {} };
-            if (!bm.best || ratio > bm.best.ratio) bm.best = { ratio: ratio, w: w, s: s, bw: bwW };
-            BW_STEPS.forEach(function (k2) { if (ratio >= k2 - 1e-9 && !bm.unlock[k2]) bm.unlock[k2] = { w: w, s: s, bw: bwW }; });
-          }
           if (big && bwW && stdOn() && !w.partial) { // strength levels: e1RM against the table at your weight that day
             var ev = e1(s.w, s.r);
             if (ev) {
@@ -2541,24 +2537,22 @@
     var T = newest(tg), tn = msTrack(MS_TIERS.All, total).next;
     var tr = row('All', I.stack, 'Total', tg.length + ' of ' + tots.length, T ? '<b>' + esc(T.n) + '</b> · ' + fmtMass(T.kg) + ', ' + fmtShort(T.d) : '',
       tn ? '<b class="mys">???</b> at ' + fmtMass(tn[2]) + ' · <b class="num">' + Math.floor(total / tn[2] * 100) + '%</b> · ' + fmtMass(tn[2] - total) + ' to go' : 'All unlocked', tn ? Math.max(0, Math.min(1, total / tn[2])) : null);
-    // Levels: bodyweight multiples, and strength levels when they're on
+    // Benchmarks: coaching levels for the big three, when they're on
     var bf = exf && bigOf(exf, x), bigs = exf ? (bf ? [bf] : []) : mc.bigs, vr = '';
     if (mc.bigs.length) {
-      if (!bigs.length) vr = row('Body', I.medal, 'Levels', '', '', '<note>Only for squat, bench press and deadlift');
+      if (!bigs.length) vr = row('Body', I.medal, 'Benchmarks', '', '', '<note>Only for squat, bench press and deadlift');
       else {
         var lg = [], of = 0, now = bwNow(), best = null;
         bigs.forEach(function (b) {
-          of += BW_STEPS.length + (stdOn() ? 5 : 0);
-          var bm = st.bwMs[b]; if (bm) BW_STEPS.forEach(function (k, i) { var u = bm.unlock[k]; if (u) lg.push({ d: u.w.date, kg: i, t: bwStep(k) + ' bodyweight ' + BIG[b].toLowerCase() }); });
-          var Lv = st.lvl[b];
-          if (stdOn() && Lv) {
-            Object.keys(Lv.unlock).forEach(function (li) { lg.push({ d: Lv.unlock[li].w.date, kg: 10 + +li, t: LEVELS[li] + ' ' + BIG[b].toLowerCase() }); });
-            if (Lv.best && now) { var th = stdAt(b, now), cur = levelOf(Lv.best.e1, th); if (cur.i < 4 && (!best || cur.frac > best.frac)) best = { frac: cur.frac, t: LEVELS[cur.i + 1] + ' ' + BIG[b].toLowerCase(), gap: th[cur.i + 1] - Lv.best.e1 }; }
-          } else if (bm && bm.best) { var nk = BW_STEPS.filter(function (k) { return !bm.unlock[k]; })[0]; if (nk) { var gp = nk * bm.best.bw - bm.best.s.w; if (!best || gp < best.gap) best = { gap: gp, t: bwStep(nk) + ' bodyweight ' + BIG[b].toLowerCase(), raw: true }; } }
+          if (!stdOn()) return; of += 5;
+          var Lv = st.lvl[b]; if (!Lv) return;
+          Object.keys(Lv.unlock).forEach(function (li) { lg.push({ d: Lv.unlock[li].w.date, kg: 10 + +li, t: LEVELS[li] + ' ' + BIG[b].toLowerCase() }); });
+          if (Lv.best && now) { var th = stdAt(b, now), cur = levelOf(Lv.best.e1, th); if (cur.i < 4 && (!best || cur.frac > best.frac)) best = { frac: cur.frac, t: LEVELS[cur.i + 1] + ' ' + BIG[b].toLowerCase(), gap: th[cur.i + 1] - Lv.best.e1 }; }
         });
         lg.forEach(function (q) { if (inR(q.d)) fresh++; });
         var V = newest(lg);
-        vr = row('Body', I.medal, 'Levels', lg.length + ' of ' + of, V ? '<b>' + esc(V.t.charAt(0).toUpperCase() + V.t.slice(1)) + '</b>, ' + fmtShort(V.d) : '',
+        if (!stdOn()) vr = row('Body', I.medal, 'Benchmarks', '', '', '<note>Choose men’s or women’s on the Lifts tab'); else
+        vr = row('Body', I.medal, 'Benchmarks', lg.length + ' of ' + of, V ? '<b>' + esc(V.t.charAt(0).toUpperCase() + V.t.slice(1)) + '</b>, ' + fmtShort(V.d) : '',
           best ? '<b>' + esc(best.t.charAt(0).toUpperCase() + best.t.slice(1)) + '</b> · <b class="num">' + kgTxt(Math.max(0, best.gap)) + (best.raw ? '' : ' e1RM') + ' to go</b>' : 'All unlocked');
       }
     }
@@ -2573,7 +2567,7 @@
     var h = inline ? '<div class="gsec mshead"><span>Achievements</span><span class="hint">All time' + (exf ? ' · ' + esc(xn) : '') + '</span></div><p class="hint page-note">' + mc.ach + ' of ' + MILESTONES.length + ' achievements' + (mc.lv ? ' · ' + mc.lv + ' levels' : '') + (exf ? ' with all your lifts. Showing how far your ' + esc(xn.toLowerCase()) + ' has got on the same lists.' : '.') + '</p>' : '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + mc.ach + ' of ' + MILESTONES.length + ' unlocked</span><h1 class="brand">Achievements</h1></div></header>' + (exf ? '<div class="scopebar active"><span class="fchip">' + exPickBtn(st, exf) + fx('clearEx', 'exercise filter') + '</span></div>' : '');
     var groups = [['One rep', 'Rep', st.bestRep ? st.bestRep.kg / 1000 : 0, 'The heaviest thing you’ve lifted once.'], ['One set', 'Set', st.bestSet ? st.bestSet.kg / 1000 : 0, 'The weight × reps of your biggest single set.'], ['One session', 'Session', st.bestSess ? st.bestSess.kg / 1000 : 0, 'Everything you lifted in your biggest session.'], ['All-time total', 'All', st.total, 'Everything you’ve ever lifted' + (st.ws[0] ? ', since ' + fmtShort(st.ws[0].date) : '') + '.']];
     var tabs = [['Rep', 'Lifts'], ['All', 'Total']];
-    if (mc.bigs.length) tabs.push(['Body', 'Levels']);
+    if (mc.bigs.length) tabs.push(['Body', 'Benchmarks']);
     var tab = S.ui.msTab && tabs.some(function (t) { return t[0] === S.ui.msTab; }) ? S.ui.msTab : 'Rep';
     h += '<div class="mtabs" role="tablist">' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" class="' + (t[0] === tab ? 'on' : '') + '" data-act="msTab" data-v="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
     if (tab === 'Body') { var bf = exf && bigOf(exf, st.EX[exf]); return h + bodyMilestones(st, bf ? [bf] : mc.bigs); }
@@ -2689,7 +2683,7 @@
   function levelCard(st, only) {
     if (!STD) return ''; // no standards to compare against for now
     if (S.gymStd == null) return '<section class="card"><h2 class="section-title">Benchmarks</h2><p class="hint">See your squat, bench and deadlift against common coaching benchmarks, from Beginner to Elite, as multiples of your bodyweight. Men’s and women’s benchmarks differ: which should Terrapin use?</p>' +
-      '<div class="choice row3b"><button type="button" class="btn secondary" data-act="gymStd" data-v="m">Men’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="f">Women’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="off">Not now</button></div></section>';
+      '<div class="choice row2"><button type="button" class="btn secondary" data-act="gymStd" data-v="m">Men’s</button><button type="button" class="btn secondary" data-act="gymStd" data-v="f">Women’s</button></div></section>';
     if (!stdOn()) return '';
     var now = bwNow(), bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best && (!only || b === only); });
     if (now == null || !bigs.length) return '';
@@ -2758,15 +2752,21 @@
   function msCounts(st) {
     var bigs = Object.keys(BIG).filter(function (b) { return Object.keys(st.EX).some(function (id) { return bigOf(id, st.EX[id]) === b; }); });
     var got = Object.keys(st.unlock).length, ach = got;
-    bigs.forEach(function (b) { if (st.bwMs[b]) got += Object.keys(st.bwMs[b].unlock).length; if (stdOn() && st.lvl[b]) got += Object.keys(st.lvl[b].unlock).length; });
-    return { got: got, ach: ach, lv: got - ach, total: MILESTONES.length + bigs.length * (BW_STEPS.length + (stdOn() ? 5 : 0)), bigs: bigs };
+    bigs.forEach(function (b) { if (stdOn() && st.lvl[b]) got += Object.keys(st.lvl[b].unlock).length; });
+    return { got: got, ach: ach, lv: got - ach, total: MILESTONES.length + bigs.length * (stdOn() ? 5 : 0), bigs: bigs };
   }
   function levelMilestones(st, bigs, now) {
     var ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
     var h = '<h2 class="gsec">Benchmarks</h2><p class="hint page-note">Your e1RM against common coaching benchmarks, as multiples of your bodyweight. Rules of thumb, not a ranking against other lifters.</p>';
     bigs.forEach(function (b) {
       var L = st.lvl[b] || { unlock: {}, best: null }, th = stdAt(b, now), got = Object.keys(L.unlock).length, cur = L.best ? levelOf(L.best.e1, th) : { i: -1, frac: 0 }, reps = liftReps(bigId(st, b));
-      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + BIG[b] + ' levels</h2><span class="hint num">' + got + ' of 5</span></div><div class="mlist">';
+      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + BIG[b] + '</h2><span class="hint num">' + got + ' of 5</span></div>';
+      var ms = [0, 1, 2, 3, 4].map(function (k) { return stdMult(b, k); }), top = ms[4] * 1.1, pos = function (v) { return Math.min(100, v / top * 100); };
+      if (L.best) { var r = L.best.e1 / now; h += '<div class="liftbar"><p class="hint">Best ' + BIG[b].toLowerCase() + ' e1RM: <b class="num">' + f1(L.best.e1) + ' kg</b> = <b class="num">' + x2(r) + '</b> your bodyweight (' + f1(now) + ' kg today)</p>' +
+        '<div class="track" aria-hidden="true"><i style="width:' + pos(r).toFixed(1) + '%"></i>' + ms.map(function (v) { return '<s style="left:' + pos(v).toFixed(1) + '%"></s>'; }).join('') + '</div>' +
+        '<div class="marks" aria-hidden="true">' + ms.map(function (v) { return '<span style="left:' + pos(v).toFixed(1) + '%">' + bwStep(v) + '</span>'; }).join('') + '</div></div>'; }
+      else h += '<p class="hint">No ' + BIG[b].toLowerCase() + ' with a weigh-in nearby yet.</p>';
+      h += '<div class="mlist">';
       LEVELS.forEach(function (name, k) {
         var u = L.unlock[k], isNext = !u && k === cur.i + 1, line;
         if (u) line = levelMean(k, b) + '<br>' + fmtShort(u.w.date) + (u.w.label ? ' · ' + esc(u.w.label) : '') + ' · ' + numFmt(u.s.w) + ' kg × ' + u.s.r + ' (e1RM ' + f1(u.e1) + ')';
@@ -2779,30 +2779,13 @@
     return h;
   }
   function bwNow() { var sr = bwSeries(); return sr.length ? sr[sr.length - 1].t : null; }
-  function bodyMilestones(st, bigs, noLevels) {
-    var now = bwNow(), lvH = !noLevels && stdOn() && now != null ? levelMilestones(st, bigs, now) : '', ck = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', lk = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="11" width="12" height="9" rx="2"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>';
-    var h = lvH + '<h2 class="gsec">Bodyweight lifts</h2><p class="hint page-note">The weight on the bar for at least one rep, against your trend weight that day. Targets rise as you gain weight.</p>';
-    if (now == null) return h + '<section class="card"><p>Weigh in on the Weight page to unlock these.</p></section>';
-    bigs.forEach(function (b) {
-      var bm = st.bwMs[b] || { best: null, unlock: {} }, got = Object.keys(bm.unlock).length, pos = function (v) { return Math.min(100, v / 3 * 100); };
-      h += '<section class="card"><div class="mhead"><h2 class="section-title">' + BIG[b] + '</h2><span class="hint num">' + got + ' of ' + BW_STEPS.length + '</span></div>';
-      if (bm.best) h += '<div class="liftbar"><p class="hint">Heaviest ' + BIG[b].toLowerCase() + ': <b class="num">' + numFmt(bm.best.s.w) + ' kg</b> = <b class="num">' + x2(bm.best.ratio) + '</b> your bodyweight (' + f1(bm.best.bw) + ' kg, ' + fmtShort(bm.best.w.date) + ')</p>' +
-        '<div class="track" aria-hidden="true"><i style="width:' + pos(bm.best.ratio).toFixed(1) + '%"></i>' + [0.5, 1, 1.5, 2, 2.5].map(function (v) { return '<s style="left:' + pos(v) + '%"></s>'; }).join('') + '</div>' +
-        '<div class="marks" aria-hidden="true">' + [0.5, 1, 1.5, 2, 2.5].map(function (v) { return '<span style="left:' + pos(v) + '%">' + v + '×</span>'; }).join('') + '</div></div>';
-      else h += '<p class="hint">No ' + BIG[b].toLowerCase() + ' with a weigh-in nearby yet.</p>';
-      h += '<div class="mlist">'; var locked = 0, best = bm.best ? bm.best.s.w : 0;
-      BW_STEPS.forEach(function (k) {
-        var u = bm.unlock[k]; if (!u && ++locked > 3) return;
-        var target = k * now, isNext = !u && locked === 1;
-        var line = u ? fmtShort(u.w.date) + (u.w.label ? ' · ' + esc(u.w.label) : '') + ' · ' + numFmt(u.s.w) + ' kg × ' + u.s.r + ' at ' + f1(u.bw) + ' kg'
-          : (isNext ? '<b>' + fmtMass(Math.max(0, target - best) / 1000) + ' to go</b> · ' + f1(target) + ' kg at today’s weight' : fmtMass(Math.max(0, target - best) / 1000) + ' to go');
-        h += '<div class="mrow' + (u ? '' : ' off') + (isNext ? ' nextup2' : '') + '"><span class="mtick">' + (u ? ck : lk) + '</span><span class="mtx"><b>' + bwStep(k) + ' bodyweight</b><span>' + line + '</span></span><span class="mw num">' + Math.round(u ? k * u.bw : target) + ' kg</span></div>';
-      });
-      var left = BW_STEPS.length - got - 3; if (left > 0) h += '<p class="hint mmore">…and ' + left + ' more</p>';
-      h += '</div></section>';
-    });
-    return h;
+  function bodyMilestones(st, bigs) {
+    var now = bwNow();
+    if (!stdOn()) return '<h2 class="gsec">Benchmarks</h2><section class="card"><p class="hint">Choose men’s or women’s benchmarks (on the Lifts tab, or in Settings under Gym) to see Beginner to Elite for your squat, bench press and deadlift.</p></section>';
+    if (now == null) return '<h2 class="gsec">Benchmarks</h2><section class="card"><p class="hint">Weigh in on the Weight page to see these: they’re multiples of your bodyweight.</p></section>';
+    return levelMilestones(st, bigs, now);
   }
+
   var MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   // A single session's own staircase, against all your sessions
   function recsHTML(rows) {
@@ -3106,27 +3089,8 @@
       '<p class="hint">If an exercise has no set in the window, there’s no total for that point rather than a misleadingly low one. Scores for one exercise are on its page, under “For your size”.</p></section>';
     return h;
   }
-  // Bodyweight multiples: your best e1RM over the last 4 weeks ÷ your trend weight, against the round steps (½×, ¾×, 1×, 1¼×…). No outside data needed.
-  function bwMini(st) {
-    var now = bwNow(); if (now == null) return '';
-    var today = dn(todayISO()), rows = msCounts(st).bigs.map(function (b) {
-      var id = bigId(st, b), pts = (st.series[id] || []), rec = pts.filter(function (p) { return dn(p.d) > today - 28; }), pool = rec.length ? rec : pts.slice(-1);
-      if (!pool.length) return null;
-      var e = pool.reduce(function (m, p) { return Math.max(m, p.v); }, 0), r = e / now, nx = null, pv = 0;
-      BW_STEPS.forEach(function (k) { if (k <= r + 1e-9) pv = k; else if (nx == null) nx = k; });
-      return { b: b, id: id, e: e, r: r, nx: nx, pv: pv, old: !rec.length };
-    }).filter(Boolean);
-    if (!rows.length) return '';
-    var h = '<section class="card lvmini bwmini"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="eyebrow">Strength for your weight</span><b>Bodyweight multiples</b><span class="hint">Your best e1RM in the last 4 weeks ÷ your trend weight (' + f1(now) + ' kg).</span></span></div>';
-    rows.forEach(function (q) {
-      var frac = q.nx ? (q.r - q.pv) / (q.nx - q.pv) : 1, gap = q.nx ? q.nx * now - q.e : 0;
-      h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(q.id) + '"><span class="n">' + BIG[q.b] + '</span><span class="mbar"><i style="width:' + (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%"></i></span><span class="hint num"><b class="bwx">' + x2(q.r) + '</b>' + (q.nx ? ' · ' + bwStep(q.nx) + ' in ' + kgTxt(gap) : '') + '</span>' + I.fwd + '</button>';
-    });
-    return h + '</section>';
-  }
   function levelMini(st) {
-    if (S.gymStd === 'off') return bwMini(st); // levels switched off: just the multiples
-    if (S.gymStd == null || !stdOn()) return levelCard(st); // still asks men's / women's / not now
+    if (!stdOn()) return levelCard(st); // still asks men's or women's
     var now = bwNow(); if (now == null) return '';
     var bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best; }); if (!bigs.length) return '';
     var rows = bigs.map(function (b) { return { b: b, cur: levelOf(st.lvl[b].best.e1, stdAt(b, now)) }; });
@@ -3348,7 +3312,6 @@
     else if (st.rec[id]) { var r = st.rec[id]; h += '<section class="card"><div class="gstat"><div class="gstat-line"><b class="num">' + r.s.r + '</b><span class="u">reps, best set</span></div><p class="hint">' + setText(x, r.s) + ' on ' + fmtDay(r.w.date, true) + (r.w.label ? ' (' + esc(r.w.label) + ')' : '') + '</p></div></section>'; }
     h += exVolCard(st, id);
     if (b && stdOn()) h += levelCard(st, b);
-    if (b) h += bodyMilestones(st, [b], true);
     var rows = '';
     ws.forEach(function (w) {
       w.entries.forEach(function (e, ei) {
@@ -3676,12 +3639,6 @@
         return; }
       var nx = msTrack(MS_TIERS[msTierKey(m[1])], m[2] + 1e-9).next;
       out.push({ ic: 'stack', tag: 'Total', unit: m[0], what: MS_WHAT[m[0]] || '', kick: 'Achievement unlocked · Total lifted', ex: 'Total lifted' + (first ? ' since ' + fmtShort(first.date) : ''), lead: 'You’ve now lifted more than', title: m[0], facts: [[msShort(m[0], true), fmtMass(m[2])], ['Your total', fmtMass(st.total)]], sub: '', next: nx ? 'Next: ' + msClue(nx) + ', at ' + fmtMass(nx[2]) + '.' : '', nt: nx && nx[0], line: 'Total · ' + fmtMass(m[2]) + (first ? ' lifted since ' + fmtShort(first.date) : '') });
-    });
-    Object.keys(st.bwMs).forEach(function (b) {
-      var A = st.bwMs[b].unlock;
-      BW_STEPS.forEach(function (k) { if (!mine(A[k])) return; var nk = BW_STEPS[BW_STEPS.indexOf(k) + 1];
-        out.push({ ic: 'medal', kick: 'Level up · × bodyweight', title: bwTitle(k, b), sub: numFmt(A[k].s.w) + ' kg on the bar at ' + f1(A[k].bw) + ' kg' + (A[k].s.at ? ' · ' + hm(A[k].s.at) : '') + '.', next: nk ? 'Next: ' + bwStep(nk) + ', ' + f1(nk * A[k].bw) + ' kg.' : '', nt: nk && bwTitle(nk, b), line: '× bodyweight · ' + numFmt(A[k].s.w) + ' kg at ' + f1(A[k].bw) + ' kg' });
-      });
     });
     Object.keys(st.lvl).forEach(function (b) {
       var A = st.lvl[b].unlock;
