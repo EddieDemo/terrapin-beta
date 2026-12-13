@@ -1381,3 +1381,15 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .gpair b { font-family: var(--font-display); font-size: 2rem; line-height: 2.25rem; font-weight: 700; letter-spacing: -0.01em; }
 .gpair .u { color: var(--muted); font-weight: 600; white-space: nowrap; }
 .gchart .axl { text-anchor: start; }
+
+/* exercise chart pickers: which set, which session */
+.expick { display: flex; gap: var(--s2); flex-wrap: wrap; margin: var(--s3) 0 0; }
+.pillsel { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px 0 14px; border-radius: 18px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-small); font-weight: 600; }
+.pillsel svg { width: 16px; height: 16px; }
+.gchart .setl { stroke: var(--accent); stroke-width: 1.5; fill: none; }
+.gchart .setdot { fill: var(--accent); }
+.gchart .dot.s1 { stroke: var(--text); } .gchart .dot.s1.pr { fill: var(--text); }
+.gchart .dot.s2 { stroke: var(--muted); } .gchart .dot.s2.pr { fill: var(--muted); }
+.legend .k0, .legend .k1, .legend .k2 { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); vertical-align: middle; }
+.legend .k1 { border-color: var(--text); } .legend .k2 { border-color: var(--muted); }
+.legend .fnt { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); opacity: .45; vertical-align: middle; }
