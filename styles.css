@@ -1420,3 +1420,28 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .sessbar .sb-seg.cur { background: rgba(255,255,255,.22); box-shadow: 0 0 0 1px var(--accent); }
 .sessbar .sb-seg i { display: block; height: 100%; background: var(--accent); border-radius: 0; }
 .sessbar .sb-seg.full i { border-radius: 3px; }
+
+/* 2.76: Your bests rows open their session; the record is marked there */
+.recs .rlink { flex-direction: row; align-items: center; gap: var(--s3); width: 100%; background: transparent; border-left: 0; border-right: 0; border-bottom: 0; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.recs .rlink:first-child { border-top: none; }
+.recs .rlink .rcol { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.recs .rlink > svg { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.recs .rlink:active .rcol { opacity: .7; }
+.besttag { display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-small); font-weight: 700; color: var(--tint-text); background: var(--tint); padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.besttag.sm { margin-left: 8px; padding: 1px 8px; vertical-align: 2px; }
+.besthl { margin: 0 0 var(--s2); }
+.ex-card.hlex { box-shadow: 0 0 0 1.5px var(--accent); }
+.ex-card.hlall > .besttag { margin-bottom: var(--s2); }
+.ex-card .set.hl { background: color-mix(in oklab, var(--accent) 16%, transparent); border-radius: 10px; margin-left: -10px; margin-right: -10px; padding-left: 10px; padding-right: 10px; }
+.tile.hl { box-shadow: 0 0 0 1.5px var(--accent); }
+.ex-card.hlall > .besttag { align-self: flex-start; width: max-content; }
+
+/* 2.78: one period for the Lifts tab */
+.lwbar { align-items: center; margin-top: var(--s3); }
+.lwbar .lwsub { margin-left: auto; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.vwin { margin: -2px 0 var(--s2); }
+.liftrow.off .lr-l > b, .lvrow.off .n { color: var(--muted); }
+.lvrow.off .mbar { opacity: .4; }
+.lwbar .lwsub { line-height: 1.4; padding: 2px 0; }
+.liftrow.off .lr-l > .hint { display: block; margin-top: 4px; line-height: 1.35; }
+.lwbar .lwsub { padding-right: var(--s2); }
