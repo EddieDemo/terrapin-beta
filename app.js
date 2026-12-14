@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.78';
+  var VERSION = '2.80';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2958,7 +2958,7 @@
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + volLine(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
-    if (tab === 'lifts') return h + workingCard(st, ws) + liftWinBar(st) + volCard(st) + dotsCard(st) + p4pCard(st) + levelMini(st) + liftsList(st, ws);
+    if (tab === 'lifts') return h + workingCard(st, ws) + liftWinBar(st) + p4pCard(st) + levelMini(st) + volCard(st) + liftsList(st, ws); // 2.79: Big three folded into Benchmarks
     if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
@@ -3128,7 +3128,7 @@
         '<p class="hint num">' + (Math.abs(last.v - first.v) >= 0.5 ? (last.v > first.v ? '↑ ' : '↓ ') + Math.round(Math.abs(last.v - first.v)) + ' points since ' + fmtShort(first.d) : 'No change since ' + fmtShort(first.d)) + '</p>' :
         '<div class="gstat-line"><b class="num">' + (kg ? numFmt(Math.round(last.tot)) : '≈' + Math.round(last.v)) + '</b><span class="u">' + (kg ? 'kg, e1RM total' : 'estimated DOTS') + '</span>' +
       (pts.length > 1 ? (kg ? chgTxt(last.tot - first.tot, first.tot, ' kg', first.d) : chgTxt(last.v - first.v, first.v, '', first.d)) : '') + '</div>') +
-      (kg ? '' : '<p class="hint num">' + markLine(last, sex) + '.</p>') + '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '.</p><p class="hint num">' + totLine(last.tot, last.bw) + '.</p><p class="hint">Best set of each lift from ' + p4pWinTxt(D.win, D.N) + '.</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return pctTxt(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + '</b>' + (kg ? '<span>Total <b class="num">' + numFmt(Math.round(q.tot)) + ' kg</b></span><span class="num">≈' + Math.round(q.v) + ' DOTS</span>' : '<span><b class="num">≈' + Math.round(q.v) + '</b> DOTS · ' + pctTxt((q.v / first.v - 1) * 100) + '</span><span class="num">' + numFmt(Math.round(q.tot)) + ' kg at ' + f1(q.bw) + ' kg</span>') + (q === first || !kg ? '' : '<span class="num">' + pctTxt((q.tot / first.tot - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'); }, null, kg ? {} : (function () { var k = dotsMark(last.v, last.bw, last.tot, sex), P = function (v) { return (v / first.v - 1) * 100; }; return { marks: k.M.map(function (v) { return { v: P(v), t: String(v) }; }), extend: k.next ? [P(k.next.v)] : [], ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(first.v * (1 + v / 100))); } }; })()) +
+      (kg ? '' : '<p class="hint num">' + markLine(last, sex) + '.</p>') + '<p class="hint">' + dotsSum(last) + ', ' + fmtDay(last.d, true) + '.</p><p class="hint">Best set of each lift from ' + p4pWinTxt(D.win, D.N) + '.</p></div>' + strengthChart(cp, false, null, kg ? function (v) { return numFmt(Math.round(v)) + ' kg'; } : function (v) { return pctTxt(v); }, function (p) { var q = p.src; return '<b>' + fmtDay(q.d, true) + '</b>' + (kg ? '<span>Total <b class="num">' + numFmt(Math.round(q.tot)) + ' kg</b></span><span class="num">≈' + Math.round(q.v) + ' DOTS</span>' : '<span><b class="num">≈' + Math.round(q.v) + '</b> DOTS · ' + pctTxt((q.v / first.v - 1) * 100) + '</span><span class="num">' + numFmt(Math.round(q.tot)) + ' kg at ' + f1(q.bw) + ' kg</span>') + (q === first || !kg ? '' : '<span class="num">' + pctTxt((q.tot / first.tot - 1) * 100) + ' since ' + fmtShort(first.d) + '</span>'); }, null, kg ? {} : (function () { var k = dotsMark(last.v, last.bw, last.tot, sex), P = function (v) { return (v / first.v - 1) * 100; }; return { marks: k.M.map(function (v) { return { v: P(v), t: String(v) }; }), extend: k.next ? [P(k.next.v)] : [], ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(first.v * (1 + v / 100))); } }; })()) +
       '<p class="hint gnote">' + (kg ? 'Your best e1RMs added together. Your weight isn’t taken into account here; switch to DOTS to see strength for your size.' : 'DOTS on the left, change since ' + fmtShort(first.d) + ' on the right: the same line in two units. Each point uses your best e1RM for each lift from ' + p4pWinTxt(D.win, D.N) + ', scored against your trend weight. While you gain weight, DOTS rises more slowly than your total: that gap is size, not lost strength.') + '</p></section>';
     // what it's made of, today
     h += '<section class="card"><h2 class="section-title">Your latest score is made of</h2><div class="dparts">' + ['squat', 'bench', 'deadlift'].map(function (k) {
@@ -3245,17 +3245,65 @@
     var now = bwNow(); if (now == null) return '';
     var bigs = msCounts(st).bigs.filter(function (b) { return st.lvl[b] && st.lvl[b].best; }); if (!bigs.length) return '';
     var from = lwFrom(st), all = bigs.map(function (b) { var best = bigBestIn(st, b, from); return { b: b, best: best, cur: best ? levelOf(best.e1, stdAt(b, now)) : null }; });
-    var rows = all.filter(function (r) { return r.cur; });
-    if (!rows.length) return '<section class="card lvmini"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="eyebrow">Benchmarks</span><span class="hint">No squat, bench press or deadlift in this period.</span></span></div></section>';
-    var avg = rows.reduce(function (a, r) { return a + r.cur.i + r.cur.frac; }, 0) / rows.length, overall = Math.floor(avg + 1e-9);
-    var h = '<section class="card lvmini"><div class="lvhead"><span class="lvbadge">' + I.medal + '</span><span class="t">' + levelHead(rows, overall, false) + '</span></div>';
-    all.forEach(function (r) {
-      if (!r.cur) { h += '<button type="button" class="lvrow off" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><span class="mbar"></span><span class="hint">Not in this period</span>' + I.fwd + '</button>'; return; }
+    return bmCard(st, all, now); // 2.79: led by the bodyweight total, the three lifts as its parts, DOTS in its own panel
+  }
+  // 2.79: Benchmarks led by the bodyweight total, the three lifts shown as its parts, DOTS in its own panel
+  // 2.80: where Benchmarks started in this period: each big lift's best e1RM as of the first session in it (same look-back as
+  // the P4P and DOTS charts' first point), and your weight that day. Last session: the session before.
+  function bmBase(st) {
+    var win = liftWin(), ws = lwDone(st), from = lwFrom(st, win), k = -1, i;
+    if (win === 'session') k = ws.length - 2;
+    else { for (i = 0; i < ws.length; i++) if (ws[i].date >= from) { k = i; break; } if (k === ws.length - 1) k = -1; } // one session in the period: nothing to compare yet
+    if (k < 0 || !ws[k]) return null;
+    var at = function (j) { var test = winTest(win, ws, j, planN()), best = {};
+      ws.forEach(function (w) { if (!test({ w: w, n: dn(w.date) })) return; w.entries.forEach(function (e) { var b = bigOf(e.ex, st.EX[e.ex]); if (!b) return; e.sets.forEach(function (s) { var ev = e1(s.w, s.r); if (ev && (!best[b] || ev > best[b])) best[b] = ev; }); }); });
+      return best; };
+    var best = at(k);
+    if (win !== 'session') for (i = k; i < ws.length - 1; i++) { var b2 = at(i); if (b2.squat && b2.bench && b2.deadlift) { k = i; best = b2; break; } } // start where all three have a set, like the DOTS chart's first point
+    var bw = bwOn(ws[k].date);
+    return bw ? { w: ws[k], bw: bw, best: best, txt: win === 'session' ? 'vs ' + (ws[k].label ? esc(ws[k].label) : 'the session before') : 'since ' + fmtShort(ws[k].date) } : null;
+  }
+  function bmChg(dx, big) { // a change in the multiple, two decimals
+    var r = Math.round(dx * 100) / 100; if (Math.abs(r) < 0.01) return big ? '<span class="num flat">No change</span>' : '';
+    return '<span class="num ' + (r > 0 ? 'up' : 'dn') + '">' + (r > 0 ? '↑ ' : '↓ ') + Math.abs(r).toFixed(2) + '×</span>';
+  }
+  function bmCard(st, all, now) {
+    var B = bmBase(st);
+    var M = [0, 1, 2, 3, 4].map(function (k) { return stdMult('squat', k) + stdMult('bench', k) + stdMult('deadlift', k); });
+    var have = all.filter(function (r) { return r.cur; }), full = have.length === all.length && all.length === 3, per = liftWin() === 'all' ? 'ever' : 'in this period';
+    var part = function (r) {
+      if (!r.cur) return '<button type="button" class="bmpart off" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><b class="num v">–</b>' + I.fwd + '<span class="hint sub">Not in this period</span></button>';
       var nx = r.cur.i < 4 ? LEVELS[r.cur.i + 1] : null;
-      h += '<button type="button" class="lvrow" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><span class="mbar"><i style="width:' + (r.cur.frac * 100).toFixed(1) + '%"></i></span><span class="hint num"><b class="bwx">' + x2(r.best.e1 / now) + '</b> · ' + (nx ? nx + ' at ' + bwStep(stdMult(r.b, r.cur.i + 1)) : levelName(r.cur.i)) + '</span>' + I.fwd + '</button>';
-    });
-    h += '<p class="hint gnote">Your best e1RM ' + (liftWin() === 'all' ? 'ever' : 'in this period') + ' against today’s weight. Levels you’ve reached stay on Trophies.</p>';
+      var dc = B && B.best[r.b] ? bmChg(r.best.e1 / now - B.best[r.b] / B.bw) : '';
+      return '<button type="button" class="bmpart" data-act="openEx" data-id="' + esc(bigId(st, r.b)) + '"><span class="n">' + BIG[r.b] + '</span><b class="num bwx v">' + x2(r.best.e1 / now) + '</b>' + I.fwd + (dc ? '<span class="dc">' + dc + '</span>' : '') + '<span class="hint sub">' + levelName(r.cur.i) + (nx ? ' · ' + nx + ' at ' + bwStep(stdMult(r.b, r.cur.i + 1)) : '') + '</span></button>';
+    };
+    var h = '<section class="card lvmini bm"><div class="mhead"><h2 class="section-title">Benchmarks</h2><span class="hint">best ' + per + '</span></div>';
+    if (full) {
+      var tot = all.reduce(function (s, r) { return s + r.best.e1; }, 0), x = tot / now, L = totLevel(tot, now);
+      var frac = L.i < 0 ? x / M[0] : L.i < 4 ? (x - M[L.i]) / (M[L.i + 1] - M[L.i]) : 1;
+      h += '<div class="bmtot"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="bmx"><b class="num">' + x2(x) + '</b><span class="u">bodyweight total</span></span><span class="bmlv">' + (L.i >= 0 ? LEVELS[L.i] : 'Not yet ' + LEVELS[0]) + '</span></span></div>' +
+        '<div class="bmbar"><span class="mbar"><i style="width:' + (Math.max(0, Math.min(1, frac)) * 100).toFixed(1) + '%"></i></span><span class="hint num">' + (L.next ? L.next.name + ' at ' + numFmt(L.next.mult) + '× · <b class="num">' + Math.ceil(L.next.kg) + ' kg</b> to go on your total' : 'The top level') + '</span></div>';
+      if (B && B.best.squat && B.best.bench && B.best.deadlift) { // 2.80: the change over the period, for your size and in kg
+        var bt = B.best.squat + B.best.bench + B.best.deadlift, dkg = Math.round(tot - bt);
+        h = h.replace('</span></span></div><div class="bmbar">', '</span><span class="bmchg">' + bmChg(x - bt / B.bw, true) + ' <span class="hint">' + B.txt + '</span>' + (dkg ? ' <span class="hint">·</span> <b class="num ' + (dkg > 0 ? 'up' : 'dn') + '">' + (dkg > 0 ? '+' : '−') + Math.abs(dkg) + ' kg</b> <span class="hint">on your total</span>' : '') + '</span></span></div><div class="bmbar">');
+      }
+    } else {
+      h += '<div class="bmtot"><span class="lvbadge">' + I.medal + '</span><span class="t"><span class="bmlv">' + (have.length ? 'No total ' + per : 'Nothing ' + per) + '</span><span class="hint">' + (have.length ? 'Your total needs a squat, bench press and deadlift ' + per + '.' : 'No squat, bench press or deadlift ' + per + '.') + '</span></span></div>';
+    }
+    h += '<div class="bmparts"><span class="eyebrow">' + (full ? 'Made up of' : 'Your lifts') + '</span>' + all.map(part).join('') + '</div>';
+    h += dotsPanel(st);
+    h += '<p class="hint gnote">Your best e1RM ' + per + ' against today’s weight (' + f1(now) + ' kg). Levels you’ve reached stay on Trophies.</p>';
     return h + '</section>';
+  }
+  function dotsPanel(st) {
+    var sex = dotsSex(), bigs = dotsBigs(st); if (!sex || !bigs.squat || !bigs.bench || !bigs.deadlift) return '';
+    var D = dotsSeries(st), pts = D.pts.filter(function (q) { return q.v != null; }), lv = pts[pts.length - 1];
+    if (!lv) return '';
+    var k = dotsMark(lv.v, lv.bw, lv.tot, sex), first = pts[0];
+    return '<button type="button" class="subcard dotsp" data-act="openDots"><span class="sc-l"><span class="sc-h"><span class="eyebrow">DOTS</span><span class="hint">how competition lifters compare</span></span>' +
+      '<span class="sc-v"><b class="num">≈' + Math.round(lv.v) + '</b>' + (pts.length > 1 ? '<span class="num ' + (lv.v >= first.v ? 'up' : 'down') + '">' + (lv.v >= first.v ? '↑ ' : '↓ ') + Math.abs(Math.round(lv.v - first.v)) + '</span>' : '') + '</span>' +
+      '<span class="hint num">' + (k.next ? 'Next marker <b class="num">' + k.next.v + '</b> (' + k.next.name.toLowerCase() + '), about <b class="num">' + Math.ceil(k.next.kg) + ' kg</b> more on your total' : k.cur ? k.cur.name : '') + '</span>' +
+      '<span class="hint num">Your ' + numFmt(Math.round(lv.tot)) + ' kg total at ' + f1(lv.bw) + ' kg, scored by the powerlifting formula.</span></span>' + I.fwd + '</button>';
   }
   // ----- Is it working? Weight trend and strength over the last 4 weeks, read together -----
   var IW_DAYS = 28;
@@ -3421,17 +3469,22 @@
     var v = o.v;
     h += '<div class="iw-v ' + v[0] + '"><b><i class="sd ' + (v[0] === 'good' ? 'in' : v[0] === 'warn' ? 'fast' : '') + '" aria-hidden="true"></i>' + v[1] + '</b><p>' + v[2] + '</p></div>';
     if (o.wReady) {
-      var paceLine = o.goal === 'gain' || o.goal === 'lose' ? 'aim ' + (o.goal === 'gain' ? '+' : '−') + fmtPace(p.pace).replace('/wk', '') : o.goal === 'maintain' ? 'aiming to stay steady' : 'just tracking';
-      var gauge = paceGauge(o);
+      var paceLine = o.goal === 'gain' || o.goal === 'lose' ? 'aim ' + (o.goal === 'gain' ? '+' : '−') + fmtPace(p.pace).replace('/wk', '') + ' a week' : o.goal === 'maintain' ? 'aiming to stay steady' : 'just tracking';
+      var gauge = paceGauge(o), gOpen = !!S.ui.iwGauge; // 2.79: the gauge is one tap away; its calorie line stays
+      var gapLine = (gauge.match(/<p class="pg-gap">[\s\S]*?<\/p>/) || [''])[0];
+      if (!gOpen) gauge = '';
       var wTag = { on: o.goal === 'maintain' ? 'steady' : 'on pace', fast: 'too fast', flat: 'flat', away: o.goal === 'maintain' ? 'drifting' : 'the wrong way', up: 'rising', down: 'falling' }[o.W];
-      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b>' + (gauge ? '' : '<span class="hint"><span class="iw-tag \' + (o.W === \'on\' ? \'in\' : o.W === \'fast\' || o.W === \'away\' ? \'fast\' : \'\') + \'">\' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + \'</span> · \' + paceLine + \'</span>') + '</span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
+      h += '<button type="button" class="iw-row" data-act="section" data-v="weight"><span class="iw-l"><span class="hint">Weight trend</span><b class="num">' + iwRate(o.rate) + '</b>' + (gauge ? '' : '<span class="hint"><span class="iw-tag ' + (o.W === 'on' ? 'in' : o.W === 'fast' || o.W === 'away' ? 'fast' : '') + '">' + wTag.charAt(0).toUpperCase() + wTag.slice(1) + '</span> · ' + paceLine + '</span>') + '</span>' + iwSpark(o.wPts, false, 1.5) + I.fwd + '</button>';
       h += gauge;
     }
     var fl = o.lifts.length - o.up - o.down, lab = o.lifts.length + ' lifts: ' + [[o.up, 'rising'], [fl, 'flat'], [o.down, 'falling']].filter(function (q) { return q[0]; }).map(function (q) { return q[0] + ' ' + q[1]; }).join(', ');
     if (o.up === o.lifts.length || fl === o.lifts.length) lab = 'All ' + o.lifts.length + ' lifts ' + (o.up ? 'rising' : 'flat');
+    if (o.wReady && !S.ui.iwGauge && typeof gapLine === 'string' && gapLine) h += gapLine.replace('class="pg-gap"', 'class="pg-gap iw-gap"');
     h += '<button type="button" class="iw-row" data-act="iwLifts"><span class="iw-l"><span class="hint">Strength</span><b class="num">Typical lift ' + iwPct(o.typ) + '</b>' + (o.typAdj != null && Math.abs(o.typAdj - o.typ) >= 0.002 ? '<span class="hint">For your size <b class="num">' + iwPct(o.typAdj) + '</b></span>' : '') + '<span class="hint">' + lab + '</span></span>' + iwSpark(o.sPts, true, 0.12) + I.fwd + '</button>';
+    if (o.wReady && paceGaugeOK(o)) h += '<button type="button" class="linkbtn iw-more" data-act="iwGauge" aria-expanded="' + !!S.ui.iwGauge + '">' + (S.ui.iwGauge ? 'Hide pace gauge' : 'Show pace gauge') + '</button>';
     return h + '</section>';
   }
+  function paceGaugeOK(o) { var m = model(); return !!(m && o.wReady && weeklyBand(m, S.profile || {}).band); }
   // Each exercise's change over the last 4 weeks: latest e1RM against the first (the same as "Is it working?")
   function liftChanges(st, win) {
     win = win || liftWin(); var from = lwFrom(st, win), out = {};
@@ -4682,6 +4735,7 @@
     paceUnit: function (el) { S.paceUnit = el.dataset.v; save(); render(); },
     paceHow: function () { paceHow(); },
     iwOpen: function () { S.ui.iwOpen = !S.ui.iwOpen; save(); render(); },
+    iwGauge: function () { var y = window.scrollY; S.ui.iwGauge = !S.ui.iwGauge; save(); render(); window.scrollTo(0, y); },
     iwLifts: function () { S.ui.liftSort = 'change'; save(); render(); var el = document.getElementById('liftlist'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
     liftSort: function (el) { S.ui.liftSort = el.dataset.v; save(); render(); var b = document.querySelector('[data-act=liftSort][data-v="' + el.dataset.v + '"]'); if (b) b.focus({ preventScroll: true }); },
     recAll: function () { S.ui.recAll = !S.ui.recAll; save(); render(); },
