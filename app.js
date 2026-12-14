@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.74';
+  var VERSION = '2.75';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -3608,18 +3608,57 @@
     }
     return { w: s1.w, r: Math.min(hi, s1.r + 1), up: false, why: 'Same weight as last time. Aim for <b>' + Math.min(hi, s1.r + 1) + ' reps</b> on your first set (last time ' + s1.r + ').' };
   }
+  // Was this set marked to move up? Sets logged before 2.75 have no flag: the old rule (top of the range) stands in.
+  function wantsUp(s, sl, x) { if (!s || x.hold === 'body') return false; if (s.up != null) return !!s.up; return s.r >= (sl ? sl.hi : 12); }
+  // A set's starting point: the same set last time, a step heavier if it was marked to move up, aiming for one more rep
+  function suggestSet(sl, x, l, i) {
+    if (!l) return null;
+    var lo = sl ? sl.lo : 8, hi = sl ? sl.hi : 12, nth = 'set ' + (i + 1);
+    if (x.hold === 'body') return { w: l.w, r: l.r + 1, band: l.band, up: false, why: '<b>' + l.r + ' reps</b> on ' + nth + ' last time, so aim for <b>' + (l.r + 1) + '</b>.' };
+    if (wantsUp(l, sl, x)) {
+      var nw = Math.round((l.w + slotStep(sl, x)) * 100) / 100, est = e1(l.w, l.r), rr = est ? Math.floor(30 * (est / nw - 1)) + 1 : lo, beat = Math.max(lo, Math.min(hi, rr));
+      return { w: nw, r: beat, up: true, why: (l.up ? 'You marked ' + nth + ' to <b>move up</b>' : 'You hit <b>' + l.r + ' reps</b> on ' + nth + ', the top of ' + lo + '–' + hi) + ' last time, so try <b>' + numFmt(nw) + ' kg</b>. <b>' + beat + ' reps</b> beats last time.' };
+    }
+    var r = Math.min(hi, l.r + 1);
+    return { w: l.w, r: r, up: false, why: 'Same as ' + nth + ' last time (' + numFmt(l.w) + ' kg × ' + l.r + '). Aim for <b>' + r + ' reps</b>.' };
+  }
+  function suggestFirst(sl, x, lt) { return lt ? suggestSet(sl, x, lt.e.sets[0], 0) : null; }
   function draftFor(a, ei) {
-    var en = a.entries[ei], x = exMap()[en.ex], sl = en.slotDef, i = en.sets.length, lt = en.lt, lts = lt ? lt.e.sets : [];
-    if (i === 0) { var sg = suggestFirst(sl, x, lt); if (sg) return { w: sg.w, r: sg.r, band: sg.band }; return { w: x.hold === 'body' ? 0 : (sl && sl.start) || 0, r: sl ? sl.lo : 10 }; }
-    var prev = en.sets[i - 1], l = lts[i];
-    return { w: prev.w, r: l && l.w === prev.w ? l.r : prev.r, band: prev.band };
+    var en = a.entries[ei], x = exMap()[en.ex], sl = en.slotDef, i = en.sets.length, lt = en.lt, lts = lt ? lt.e.sets : [], hi = sl ? sl.hi : 12, d;
+    var sg = suggestSet(sl, x, lts[i], i);
+    if (sg) d = { w: sg.w, r: sg.r, band: sg.band };
+    else if (i === 0) d = { w: x.hold === 'body' ? 0 : (sl && sl.start) || 0, r: sl ? sl.lo : 10 };
+    else { var prev = en.sets[i - 1]; d = { w: prev.w, r: prev.r, band: prev.band }; }
+    d.up = x.hold !== 'body' && d.r >= hi; d.upSet = false; // "move up next time": on by itself at the top of the range, until you change it
+    return d;
+  }
+  // Live e1RM while you enter a set: against the same set last time, and what beats it at this weight
+  function liveLine(a, ei, d) {
+    var en = a.entries[ei], x = exMap()[en.ex], i = en.sets.length, l = en.lt ? en.lt.e.sets[i] : null;
+    if (x.hold === 'body') return l ? (+d.r > l.r ? '<b class="up">' + d.r + ' reps beats set ' + (i + 1) + ' last time (' + l.r + ')</b>' : 'Set ' + (i + 1) + ' last time: <b>' + l.r + ' reps</b>' + (+d.r === l.r ? ', level' : '')) : '';
+    var e = e1(+d.w, +d.r), el = l ? e1(l.w, l.r) : null;
+    if (e == null) return +d.r > 15 ? 'No e1RM above 15 reps' : '';
+    var s = 'e1RM <b class="num">' + f1(e) + ' kg</b>';
+    if (el != null) {
+      var dif = e - el; s += ' · set ' + (i + 1) + ' last time ' + f1(el) + ' kg · ' + (dif > 0.05 ? '<b class="up">beats it by ' + f1(dif) + ' kg</b>' : dif > -0.05 ? '<b>level</b>' : '<span>' + f1(-dif) + ' kg short</span>');
+      if (+d.w > 0) { var need = Math.floor(30 * (el / +d.w - 1)) + 1; if (need >= 1 && need <= 15) s += '<span class="lneed">At ' + numFmt(+d.w) + ' kg, <b>' + need + (need === 1 ? ' rep' : ' reps') + '</b> beats it.</span>'; }
+    }
+    return s;
+  }
+  function setControls(a, ei, d, compact) {
+    var en = a.entries[ei], x = exMap()[en.ex], sd = en.slotDef || { lo: 8, hi: 12 }, step = slotStep(sd, x);
+    return '<div class="inputs' + (compact ? ' compact' : '') + '"><label class="stepper"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + ', kg</span><span class="box"><button type="button" data-act="bump" data-k="w" data-v="-' + step + '" aria-label="Less weight">−</button>' +
+      '<input class="val num" inputmode="decimal" data-draft="w" value="' + numFmt(d.w || 0) + '" aria-label="Weight in kg"><button type="button" data-act="bump" data-k="w" data-v="' + step + '" aria-label="More weight">+</button></span></label>' +
+      '<label class="stepper"><span class="lab">Reps' + (x.perSide ? ' each side' : '') + ' · aim ' + repsText(sd) + '</span><span class="box"><button type="button" data-act="bump" data-k="r" data-v="-1" aria-label="Fewer reps">−</button><input class="val num" inputmode="numeric" data-draft="r" value="' + (d.r || 0) + '" aria-label="Reps"><button type="button" data-act="bump" data-k="r" data-v="1" aria-label="More reps">+</button></span></label></div>' +
+      '<p class="livee1" data-live>' + liveLine(a, ei, d) + '</p>' +
+      (x.hold === 'body' ? '' : '<button type="button" class="upt' + (d.up ? ' on' : '') + '" role="switch" aria-checked="' + !!d.up + '" data-act="toggleUp"><span class="sw" aria-hidden="true"></span><span>↑ Move up next time</span><span class="hint">' + (d.upSet ? 'your choice' : d.up ? 'top of the range' : '') + '</span></button>');
   }
   function startSession(letter) {
     var T = training(), pw = planW(letter), L = sessionLabel(letter), now = Date.now();
     var a = { id: 'w-' + todayISO() + '-' + L.label + '-' + now.toString(36), date: todayISO(), plan: T.plan && T.plan.id, workout: letter, n: L.n, label: L.label, start: new Date(now).toISOString(), cur: 0, rest: null, go: null, entries: [] };
     (pw ? pw.slots : []).forEach(function (sl) {
       var lt = lastTime(letter, sl.ex, null, sl.slot);
-      a.entries.push({ ex: sl.ex, slot: sl.slot, slotDef: { sets: sl.sets, lo: sl.lo, hi: sl.hi, open: sl.open, rest: sl.rest, step: sl.step, start: sl.start }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: lt.same, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) }, bar: lt.e.bar } : null, sets: [] });
+      a.entries.push({ ex: sl.ex, slot: sl.slot, slotDef: { sets: sl.sets, lo: sl.lo, hi: sl.hi, open: sl.open, rest: sl.rest, step: sl.step, start: sl.start }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: lt.same, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band, up: s.up }; }) }, bar: lt.e.bar } : null, sets: [] });
     });
     a.draft = draftFor(a, 0);
     T.active = a; T.justDone = null; save(); keepAwake(true); render(); window.scrollTo(0, 0);
@@ -3692,12 +3731,20 @@
     T.workouts = w.entries.length ? keep.concat([w]) : keep;
     try { return gymStats(); } finally { T.workouts = keep; }
   }
+  // After weight or reps change: refresh the live e1RM line, and the move-up switch unless you've set it yourself
+  function draftChanged(a) {
+    var d = a.draft, en = a.entries[a.cur], x = exMap()[en.ex], sd = en.slotDef || { hi: 12 };
+    if (!d.upSet && x.hold !== 'body') d.up = +d.r >= sd.hi;
+    var L = document.querySelector('[data-live]'); if (L) L.innerHTML = liveLine(a, a.cur, d);
+    var U = document.querySelector('[data-act=toggleUp]'); if (U) { U.classList.toggle('on', !!d.up); U.setAttribute('aria-checked', !!d.up); var hh = U.querySelector('.hint'); if (hh) hh.textContent = d.upSet ? 'your choice' : d.up ? 'top of the range' : ''; }
+  }
   function logSet() {
     var a = training().active, en = a.entries[a.cur], x = exMap()[en.ex], d = a.draft || draftFor(a, a.cur), now = Date.now();
     var w = +d.w, r = Math.round(+d.r); if (!(r > 0) || !(w >= 0) || isNaN(w)) { toast('Enter the weight and reps first', 'err'); return; }
     var before = statsWith(a);
     if (a.rest) { settleRest(a, now, true); a.go = null; } // logged during rest: we can't know when the set began
     var s = { w: w, r: r, at: new Date(now).toISOString() };
+    if (x.hold !== 'body') s.up = !!d.up;
     if (d.band) s.band = d.band; if (d.note && d.note.trim()) s.note = d.note.trim();
     if (a.go && now - a.go < 15 * 60000) s.setTime = Math.round((now - a.go) / 1000);
     en.sets.push(s); a.go = null;
@@ -3889,11 +3936,15 @@
       '<button type="button" class="finbtn" data-act="finishSess">Finish</button></header>';
   }
   function stepsBar(a) {
-    return '<div class="steps" role="group" aria-label="Exercises">' + a.entries.map(function (e, i) {
-      var p = (e.slotDef && e.slotDef.sets) || 3, n = e.sets.length, cls = n >= p ? 'done' : '', x = exMap()[e.ex];
-      return '<button type="button" class="step ' + cls + (i === a.cur ? ' now' : '') + '" data-act="gotoEx" data-i="' + i + '" aria-label="' + esc(x ? x.name : e.ex) + ', ' + n + ' of ' + p + ' sets' + (i === a.cur ? ', current' : '') + '"><i style="width:' + Math.min(100, n / p * 100) + '%"></i></button>';
-    }).join('') + '</div>';
+    var tot = 0, done = 0; a.entries.forEach(function (e) { var p = (e.slotDef && e.slotDef.sets) || 3; tot += p; done += Math.min(p, e.sets.length); });
+    var x = a.entries[a.cur] && exMap()[a.entries[a.cur].ex];
+    return '<button type="button" class="sessline" data-act="sessOverview" aria-label="Exercise ' + (a.cur + 1) + ' of ' + a.entries.length + ', ' + done + ' of ' + tot + ' planned sets. All exercises"><span class="sl-t"><b>Exercise ' + (a.cur + 1) + ' of ' + a.entries.length + '</b><span class="hint num"> · ' + done + ' of ' + tot + ' sets</span></span><span class="sl-all">All exercises' + I.down + '</span></button>' +
+      '<div class="sessbar" aria-hidden="true">' + a.entries.map(function (e, i) {
+        var p = (e.slotDef && e.slotDef.sets) || 3, n = Math.min(p, e.sets.length);
+        return '<span class="sb-seg' + (i === a.cur ? ' cur' : '') + (n >= p ? ' full' : '') + '" style="flex-grow:' + p + '"><i style="width:' + (n / p * 100).toFixed(1) + '%"></i></span>';
+      }).join('') + '</div>';
   }
+
   function viewLive(a) {
     if (a.rest && restLeft(a, Date.now()) <= 0) settleRest(a, Date.now(), false);
     var h = liveHead(a) + stepsBar(a) + '<p id="live-status" class="sr-only" aria-live="polite"></p>';
@@ -3912,8 +3963,9 @@
       }
       h += '<div class="rbtns"><button type="button" data-act="restAdj" data-v="-30">−30s</button><button type="button" data-act="restAdj" data-v="30">+30s</button><button type="button" class="sk" data-act="restSkip">Skip rest</button></div>' +
         '<div class="nextup"><div class="nh"><span class="hint">Up next' + (nxEn !== en ? ' · new exercise' : '') + '</span><span class="hint num">' + (k < nxP ? 'set ' + (k + 1) + ' of ' + nxP : 'extra set ' + (k + 1) + ' · ' + nxP + ' planned') + '</span></div><b>' + esc(nxX.name) + '</b>';
-      if (k === 0 && nxEn.lt) { var sg = suggestFirst(nxEn.slotDef, nxX, { e: nxEn.lt.e }); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
-      h += cmpTable(a, a.cur, 'rest') + '</div></section>' +
+      h += '<p class="hint">' + nxP + ' × ' + repsText(nxEn.slotDef || { lo: 8, hi: 12 }) + '</p>';
+      if (nxEn.lt) { var sg = suggestSet(nxEn.slotDef, nxX, nxEn.lt.e.sets[k], k); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
+      h += cmpTable(a, a.cur, 'rest') + '<p class="hint setup">Set up your next set while you rest:</p>' + setControls(a, a.cur, a.draft || draftFor(a, a.cur), true) + '</div></section>' +
         '<p class="hint page-note">The screen flashes when your rest is over. The timer keeps counting if you lock your phone or switch apps.</p>';
       return h;
     }
@@ -3925,7 +3977,7 @@
     var en = a.entries[ei], x = exMap()[en.ex], sd = en.slotDef || { sets: 3 }, n = en.sets.length, planned = sd.sets, lt = en.lt, lts = lt ? lt.e.sets : [];
     var adding = n < planned || a.addExtra || mode === 'rest', d = a.draft || draftFor(a, ei);
     var rows = Math.max(planned, n + (adding ? 1 : 0), lts.length);
-    var h = '<div class="cmp" role="table"><span class="h" role="columnheader">Set</span><span class="h" role="columnheader">' + (lt ? 'Last time (' + (lt.same ? esc(lt.label) : 'in ' + esc(lt.label)) + ')' : 'Last time') + '</span><span class="h" role="columnheader">Today</span>';
+    var h = '<div class="cmp" role="table"><span class="h" role="columnheader">Set</span><span class="h" role="columnheader">' + (lt ? 'Last time (' + (lt.same ? esc(lt.label) : 'in ' + esc(lt.label)) + ')' : 'Last time') + '</span><span class="h" role="columnheader">Today · ' + repsText(sd) + '</span>';
     for (var i = 0; i < rows; i++) {
       var l = lts[i], t = en.sets[i], cls = '', tx = '–', nx = '';
       if (t) { tx = setText(x, t); var et = e1(t.w, t.r), el = l && e1(l.w, l.r); var bt = l && (x.hold === 'body' || et == null || el == null ? (t.w > l.w || (t.w === l.w && t.r > l.r)) : et > el + 1e-9); cls = bt ? 'td up' : 'td'; }
@@ -3934,7 +3986,7 @@
         if (mode === 'rest') { tx = setText(x, { w: d.w, r: d.r, band: d.band }); cls = 'td nx'; }
         else { tx = i >= planned ? 'extra' : 'now'; cls = 'td cur'; }
       }
-      h += '<span class="n num' + nx + '">' + (i + 1) + '</span><span class="lt num' + nx + '">' + (l ? setText(x, l) : '–') + '</span>' +
+      h += '<span class="n num' + nx + '">' + (i + 1) + '</span><span class="lt num' + nx + '">' + (l ? setText(x, l) + (x.hold !== 'body' && e1(l.w, l.r) ? '<small class="e1">e1RM ' + f1(e1(l.w, l.r)) + (l.up ? ' · ↑' : '') + '</small>' : '') : '–') + '</span>' +
         (t ? '<button type="button" class="' + cls + ' num" data-act="editSet" data-ei="' + ei + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + ': ' + tx + '. Edit">' + tx + (t.note ? ' <span class="hint">✎</span>' : '') + '</button>' : '<span class="' + (cls || 'td muted') + nx + ' num">' + tx + '</span>');
     }
     return h + '</div>';
@@ -3942,10 +3994,10 @@
   function exerciseCard(a) {
     var en = a.entries[a.cur], x = exMap()[en.ex], sd = en.slotDef || { sets: 3, lo: 8, hi: 12, rest: 90 }, n = en.sets.length, planned = sd.sets, done = n >= planned, d = a.draft || draftFor(a, a.cur);
     var lt = en.lt;
-    var h = '<section class="card exnow' + (done ? ' met' : '') + '"><div class="mhead"><span class="hint">Exercise ' + (a.cur + 1) + ' of ' + a.entries.length + ' · ' + mmss(sd.rest || 90) + ' rest</span><span class="hint num">' + (done ? '✓ ' : '') + n + ' of ' + planned + ' sets</span></div>' +
+    var h = '<section class="card exnow' + (done ? ' met' : '') + '"><div class="mhead"><span class="hint">' + mmss(sd.rest || 90) + ' rest between sets</span><span class="hint num">' + (done ? '✓ ' : '') + n + ' of ' + planned + ' sets</span></div>' +
       '<h2 class="ex-title">' + esc(x.name) + '</h2><p class="hint">' + sd.sets + ' × ' + repsText(sd) + (en.swapped ? ' · instead of ' + esc((exMap()[en.swapped] || {}).name || '') : '') + (x.hold === 'pair' ? ' · weight per dumbbell' : '') + (x.perSide ? ' · reps per side' : '') + (en.lt && en.lt.bar ? ' · includes ' + numFmt(en.lt.bar) + ' kg bar' : '') + '</p>';
     if (a.go && !a.rest && n < planned + 2) h += '<p class="restover num">Rest over · <span data-over>' + mmss(Math.floor((Date.now() - a.go) / 1000)) + '</span> ago</p>';
-    if (n === 0 && lt) { var sg = suggestFirst(sd, x, { e: lt.e }); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
+    if (lt && !done) { var sg = suggestSet(sd, x, lt.e.sets[n], n); if (sg) h += '<p class="sugg"><span aria-hidden="true">' + (sg.up ? '↑' : '→') + '</span><span>' + sg.why + '</span></p>'; }
     var bg = bigOf(en.ex, x), bwT = bg && stdOn() ? bwOn(todayISO()) : null;
     if (n === 0 && bwT) {
       var stL = statsWith(a).lvl[bg];
@@ -3960,10 +4012,7 @@
         '<button type="button" class="btn secondary" data-act="extraSet">Add another set</button></section>';
       return h;
     }
-    var step = slotStep(sd, x);
-    h += '<div class="inputs"><label class="stepper"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + ', kg</span><span class="box"><button type="button" data-act="bump" data-k="w" data-v="-' + step + '" aria-label="Less weight">−</button>' +
-      '<input class="val num" inputmode="decimal" data-draft="w" value="' + numFmt(d.w || 0) + '" aria-label="Weight in kg"><button type="button" data-act="bump" data-k="w" data-v="' + step + '" aria-label="More weight">+</button></span></label>' +
-      '<label class="stepper"><span class="lab">Reps' + (x.perSide ? ' each side' : '') + '</span><span class="box"><button type="button" data-act="bump" data-k="r" data-v="-1" aria-label="Fewer reps">−</button><input class="val num" inputmode="numeric" data-draft="r" value="' + (d.r || 0) + '" aria-label="Reps"><button type="button" data-act="bump" data-k="r" data-v="1" aria-label="More reps">+</button></span></label></div>';
+    h += setControls(a, a.cur, d, false);
     if (d.band) h += '<p class="hint">' + esc(d.band) + ' band, as last time</p>';
     h += a.noteOpen ? '<textarea class="setnote" data-draft="note" rows="2" placeholder="How did that set feel?">' + esc(d.note || '') + '</textarea>' : '<button type="button" class="notein" data-act="noteOpen">+ Add a note</button>';
     h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button>' +
@@ -4380,7 +4429,7 @@
       var a = training().active; if (!a) return;
       slotSheet({ live: true, title: 'Add an exercise', ok: 'Add', onSave: function (r) {
         var x = exFor(r.name, r.hold, r.perSide, r.lifts), lt = lastTime(null, x.id);
-        a.entries.splice(a.entries.length ? a.cur + 1 : 0, 0, { ex: x.id, slot: null, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) } } : null, sets: [] });
+        a.entries.splice(a.entries.length ? a.cur + 1 : 0, 0, { ex: x.id, slot: null, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band, up: s.up }; }) } } : null, sets: [] });
         a.cur = a.entries.length === 1 ? 0 : a.cur + 1; a.addExtra = false; a.draft = draftFor(a, a.cur); save(); render();
       } });
     },
@@ -4390,7 +4439,7 @@
       slotSheet({ live: true, sl: { sets: en.slotDef.sets, lo: en.slotDef.lo, hi: en.slotDef.hi, open: en.slotDef.open, rest: en.slotDef.rest }, title: 'Swap ' + x0.name + ' for…', ok: 'Swap', onSave: function (r) {
         var x = exFor(r.name, r.hold, r.perSide, r.lifts), lt = lastTime(null, x.id);
         if (x.id === en.ex) return;
-        a.entries[a.cur] = { ex: x.id, slot: null, swapped: en.swapped || en.ex, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band }; }) } } : null, sets: [] };
+        a.entries[a.cur] = { ex: x.id, slot: null, swapped: en.swapped || en.ex, slotDef: { sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, open: r.open, rest: r.rest, step: 2.5 }, lt: lt ? { wid: lt.w.id, label: lt.w.label, same: false, e: { sets: lt.e.sets.map(function (s) { return { w: s.w, r: s.r, band: s.band, up: s.up }; }) } } : null, sets: [] };
         a.draft = draftFor(a, a.cur); save(); render(); toast('Swapped for ' + x.name + ' today only');
       } });
     },
@@ -4423,23 +4472,31 @@
     },
     restAdj: function (el) { var a = training().active; if (!a || !a.rest) return; a.rest.end = Math.max(Date.now() + 1000, a.rest.end + (+el.dataset.v) * 1000); save(); tick(); },
     restSkip: function () { var a = training().active; if (!a || !a.rest) return; settleRest(a, Date.now(), true); save(); render(); window.scrollTo(0, 0); },
+    sessOverview: function () {
+      var a = training().active;
+      sheet('This session', '<div class="picklist">' + a.entries.map(function (e, i) { var p = (e.slotDef && e.slotDef.sets) || 3, n = e.sets.length, x = exMap()[e.ex];
+        return '<button type="button" class="pickrow ovrow' + (i === a.cur ? ' on' : '') + '" data-pick="' + i + '"><span class="ovn num">' + (n >= p ? '✓' : i + 1) + '</span><span class="grow">' + esc(x ? x.name : e.ex) + '<span class="hint"> · ' + p + ' × ' + repsText(e.slotDef || { lo: 8, hi: 12 }) + '</span></span><span class="num hint">' + n + ' of ' + p + '</span></button>'; }).join('') + '</div>',
+        { list: true, onPick: function (v) { a.cur = +v; a.addExtra = false; a.noteOpen = false; a.draft = draftFor(a, a.cur); save(); render(); window.scrollTo(0, 0); } });
+    },
     gotoEx: function (el) { var a = training().active; a.cur = +el.dataset.i; a.addExtra = false; a.noteOpen = false; a.draft = draftFor(a, a.cur); save(); render(); window.scrollTo(0, 0); },
     extraSet: function () { var a = training().active; a.addExtra = true; a.draft = draftFor(a, a.cur); save(); render(); },
     noteOpen: function () { var a = training().active; a.noteOpen = true; render(); var t = document.querySelector('textarea[data-draft=note]'); if (t) t.focus(); },
     bump: function (el) {
       var a = training().active, d = a.draft = a.draft || {}, k = el.dataset.k, v = +el.dataset.v;
       d[k] = k === 'w' ? Math.max(0, Math.round(((+d.w || 0) + v) * 100) / 100) : Math.max(1, Math.round((+d.r || 0) + v));
-      var i = document.querySelector('input[data-draft="' + k + '"]'); if (i) i.value = k === 'w' ? numFmt(d.w) : d.r; save();
+      var i = document.querySelector('input[data-draft="' + k + '"]'); if (i) i.value = k === 'w' ? numFmt(d.w) : d.r; draftChanged(a); save();
     },
+    toggleUp: function () { var a = training().active, d = a.draft = a.draft || draftFor(a, a.cur); d.up = !d.up; d.upSet = true; save(); var y = window.scrollY; render(); window.scrollTo(0, y); },
     logSet: function () { var a = training().active; a.addExtra = false; logSet(); },
     editSet: function (el) {
       var a = training().active, en = a.entries[a.cur], i = +el.dataset.i, st = en.sets[i], x = exMap()[en.ex];
       sheet('Set ' + (i + 1), '<div class="inputs"><label class="field"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + ', kg</span><input id="es-w" class="input num" inputmode="decimal" value="' + numFmt(st.w) + '"></label><label class="field"><span class="lab">Reps</span><input id="es-r" class="input num" inputmode="numeric" value="' + st.r + '"></label></div>' +
+        (x.hold === 'body' ? '' : '<label class="chkrow"><input type="checkbox" id="es-up"' + (wantsUp(st, en.slotDef, x) ? ' checked' : '') + '> ↑ Move up next time</label>') +
         '<textarea id="es-n" class="setnote" rows="2" placeholder="Note">' + esc(st.note || '') + '</textarea>',
         { ok: 'Save', onOk: function () {
           var w = parseFloat(document.getElementById('es-w').value.replace(',', '.')), r = parseInt(document.getElementById('es-r').value, 10), n = document.getElementById('es-n').value.trim();
           if (!(r > 0) || !(w >= 0)) { toast('That set needs a weight and reps', 'err'); return; }
-          st.w = w; st.r = r; if (n) st.note = n; else delete st.note; save(); render();
+          st.w = w; st.r = r; if (n) st.note = n; else delete st.note; var u = document.getElementById('es-up'); if (u) st.up = u.checked; save(); render();
         }, alt: 'Delete set', onAlt: function () { en.sets.splice(i, 1); if (a.rest && a.rest.ei === a.cur && a.rest.si >= i) a.rest = null; a.draft = draftFor(a, a.cur); save(); render(); } });
     },
     copySess: function (el) { var t = sessForText(el.dataset.id); if (t) copyText(t); },
@@ -4661,7 +4718,7 @@
     var el = e.target;
     if (el.dataset && el.dataset.draft && S.training && S.training.active) {
       var a = S.training.active, d = a.draft = a.draft || {}, k = el.dataset.draft;
-      d[k] = k === 'note' ? el.value : (parseFloat(String(el.value).replace(',', '.')) || 0); save(); return;
+      d[k] = k === 'note' ? el.value : (parseFloat(String(el.value).replace(',', '.')) || 0); if (k !== 'note') draftChanged(a); save(); return;
     }
     // Setup: typing your weight or goal updates the pace readout and recommended zone
     if (screen === 'setup' && /^(cw|gw)(-st|-lb)?$/.test(el.id || '') && paceCtx['su-pace'] && document.getElementById('su-pace-wrap')) {

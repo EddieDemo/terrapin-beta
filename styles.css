@@ -1393,3 +1393,30 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .legend .k0, .legend .k1, .legend .k2 { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent); vertical-align: middle; }
 .legend .k1 { border-color: var(--text); } .legend .k2 { border-color: var(--muted); }
 .legend .fnt { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--accent); opacity: .45; vertical-align: middle; }
+
+/* live session: one line and a session bar (no more five bars) */
+.sessline { display: flex; align-items: center; justify-content: space-between; width: 100%; background: transparent; border: 0; color: var(--text); font: inherit; padding: var(--s2) 0; text-align: left; }
+.sessline .sl-t b { font-weight: 700; } .sessline .sl-all { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-weight: 600; font-size: var(--fs-small); } .sessline svg { width: 18px; height: 18px; }
+.sessbar { height: 6px; border-radius: 3px; background: var(--track, rgba(255,255,255,.1)); overflow: hidden; } .sessbar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.sessbar { margin: 2px 0 var(--s3); }
+.ovrow .ovn { width: 22px; display: inline-block; color: var(--accent); font-weight: 700; } .ovrow .grow { flex: 1; text-align: left; }
+/* e1RM under each Last time cell; live e1RM line; move-up switch */
+.cmp .lt .e1 { display: block; font-size: .75rem; color: var(--muted); font-weight: 500; }
+.livee1 { margin: var(--s2) 0 0; font-size: var(--fs-small); color: var(--soft); min-height: 1.2em; }
+.livee1 b { color: var(--text); } .livee1 .up { color: var(--steady); } .livee1 .lneed { display: block; }
+.upt { display: flex; align-items: center; gap: var(--s2); width: 100%; margin: var(--s3) 0 0; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: var(--fs-small); font-weight: 600; text-align: left; }
+.upt .hint { margin-left: auto; font-weight: 400; }
+.upt .sw { width: 34px; height: 20px; border-radius: 10px; background: var(--border); position: relative; flex: none; transition: background .15s; }
+.upt .sw::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); transition: transform .15s; }
+.upt.on { border-color: var(--accent); } .upt.on .sw { background: var(--accent); } .upt.on .sw::after { transform: translateX(14px); }
+.nextup .inputs.compact { margin-top: var(--s2); } .nextup .setup { margin: var(--s3) 0 0; }
+.chkrow { display: flex; gap: var(--s2); align-items: center; margin: var(--s3) 0; font-weight: 600; }
+.cmp .lt { flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.25; }
+.cmp > .nxrow { align-self: stretch; }
+
+/* 2.75: one bar per exercise, width by planned sets */
+.sessbar { display: flex; gap: 4px; height: 6px; background: transparent; border-radius: 0; overflow: visible; }
+.sessbar .sb-seg { flex-basis: 0; min-width: 10px; height: 100%; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; }
+.sessbar .sb-seg.cur { background: rgba(255,255,255,.22); box-shadow: 0 0 0 1px var(--accent); }
+.sessbar .sb-seg i { display: block; height: 100%; background: var(--accent); border-radius: 0; }
+.sessbar .sb-seg.full i { border-radius: 3px; }
