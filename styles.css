@@ -1514,3 +1514,77 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .bm .bmchg .flat { color: var(--muted); }
 .bm .bmpart .sub { grid-column: 1 / 2; }
 .bm .bmpart .dc { grid-column: 2; grid-row: 2; justify-self: end; font-size: var(--fs-small); }
+
+/* 2.81: exercise library suggestions and muscles */
+.exsug { display: flex; flex-direction: column; margin-top: 6px; border: 1px solid var(--line); border-radius: var(--r-m); overflow: hidden; }
+.exsug .sug { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.exsug .sug:first-child { border-top: 0; }
+.exsug .sug b { font-weight: 600; }
+.exsug .sug.own { color: var(--accent); font-size: var(--fs-small); }
+.exsug .sug:active { background: color-mix(in oklab, var(--accent) 12%, transparent); }
+.libhint { margin-top: 6px; color: var(--steady); }
+.muschips { display: flex; flex-wrap: wrap; gap: 6px; }
+.muschips .mus { padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: var(--fs-small); cursor: pointer; }
+.muschips .mus[data-v="1"] { background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+.muschips .mus[data-v="h"] { border-color: var(--accent); background: color-mix(in oklab, var(--accent) 18%, transparent); color: var(--text); }
+.muschips .mus[data-v="h"]::before { content: '½ '; }
+.exsug[hidden] { display: none; }
+
+/* 2.82: sets per muscle */
+.musv .musg { margin: var(--s2) 0 0; }
+.musv .musrow { display: grid; grid-template-columns: 8.2rem 1fr 2.4rem; align-items: center; gap: var(--s2); width: 100%; padding: 7px 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.musv .musrow .n { font-size: var(--fs-small); }
+.musv .mtrack { position: relative; height: 10px; border-radius: 5px; background: var(--raised); overflow: hidden; }
+.musv .mtrack s { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--steady) 22%, transparent); text-decoration: none; }
+.musv .mtrack i { position: absolute; left: 0; top: 2px; bottom: 2px; border-radius: 3px; background: var(--accent); }
+.musv .musrow.lo .mtrack i { background: color-mix(in oklab, var(--accent) 45%, var(--surface)); }
+.musv .musrow b { text-align: right; }
+.musv .musrow.lo b { color: var(--muted); }
+.musv .musum { margin: var(--s2) 0 0; }
+.musv .musunc { display: block; margin-top: var(--s2); }
+.musv .musmatch { display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-m); background: color-mix(in oklab, var(--steady) 8%, transparent); }
+.musv .mm-t { flex: 1; display: grid; grid-template-columns: 1fr 18px; align-items: center; column-gap: var(--s2); border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; padding: 0; }
+.musv .mm-t .hint { grid-column: 1; }
+.musv .mm-t > svg { grid-row: 1 / 3; grid-column: 2; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 2; }
+.pickrow.mrow > span { display: flex; flex-direction: column; align-items: flex-start; }
+.pickrow .mm-m { font-size: var(--fs-small); }
+.pickrow.mrow { height: auto; min-height: 0; padding-top: 10px; padding-bottom: 10px; align-items: flex-start; }
+.pickrow.mrow > span { gap: 2px; line-height: 1.35; }
+.pickrow.mrow .hint { display: block; line-height: 1.35; }
+.musv .mtrack s { background: color-mix(in oklab, var(--steady) 16%, transparent); }
+.pickrow.mrow { flex-shrink: 0; }
+.pickrow.mrow .hint + .hint { margin-top: 2px; }
+
+/* 2.82: leading and spacing pass. Small text that wraps uses the cards' 18px leading; small text keeps 4px from the larger
+   text it belongs to and 8px from the next block of small text. */
+.cmp .lt { line-height: 1.125rem; }
+.cmp .lt .e1 { margin-top: 2px; }
+.liftrow.off .lr-l > .hint { line-height: 1.125rem; margin-top: var(--s1); }
+.bm .bmchg { line-height: 1.125rem; margin-top: var(--s1); }
+.bm .bmtot .t { gap: var(--s1); }
+.bm .bmbar { gap: var(--s2); }
+.bm .bmbar .hint, .bm .bmtot .t .hint { line-height: 1.125rem; }
+.bm .bmpart { row-gap: var(--s1); padding: 10px 0 10px var(--s3); }
+.bm .bmpart .sub, .bm .bmpart .dc { line-height: 1.125rem; }
+.bm .sc-l { gap: var(--s2); }
+.bm .sc-l .hint { line-height: 1.125rem; }
+.bm .sc-h .hint { line-height: var(--lh-small); }
+.bm .sc-v { margin: -2px 0; }
+.musv .musrows { display: flex; flex-direction: column; }
+.musv .musg { margin: 0 0 var(--s1); }
+.musv .musrow { padding: 6px 0; }
+.musv .musum { margin: 0; line-height: 1.125rem; }
+.musv .musunc { margin: 0; text-align: left; }
+.musv .mm-t { row-gap: var(--s1); }
+.musv .mm-t .hint { line-height: 1.125rem; }
+.pickrow.mrow > span { gap: var(--s1); line-height: var(--lh-body); }
+.pickrow.mrow .hint { line-height: 1.125rem; }
+.pickrow.mrow .hint + .hint { margin-top: 0; }
+.libhint { line-height: 1.125rem; margin-top: var(--s2); }
+.musv .musunc { height: auto; padding: 0; font-size: var(--fs-small); line-height: 1.125rem; font-weight: 600; }
+/* multi-line small text keeps its full 18px line box (as .gnote does), so a new paragraph reads as one */
+.bm .sc-l .hint, .bm .bmbar .hint, .bm .bmpart .sub, .bm .bmchg, .bm .bmtot .t .hint, .musv .musum, .musv .mm-t .hint, .musv .musunc,
+.pickrow.mrow .hint, .liftrow.off .lr-l > .hint, .libhint, .xsheet [data-mushint], .iw .iw-gap, .vol .vwin { text-box: none; line-height: 1.125rem; }
+.livee1 { line-height: 1.125rem; text-box: none; }
+.livee1 .lneed { margin-top: var(--s1); }
+.libhint { margin-bottom: var(--s2); }

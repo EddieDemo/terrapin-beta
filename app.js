@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.80';
+  var VERSION = '2.82';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -2947,6 +2947,7 @@
         '<div class="choice">' + gymFileBtn('Import workouts', 'btn') + '<button type="button" class="btn secondary" data-act="gymFresh">Start fresh</button></div>' +
         '<p class="hint">Works with Terrapin backups, Gym Log backups and workout history files.</p></section>';
     }
+    exMatchRun(T);
     var EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? 1 : a.date > b.date ? -1 : (a.start || '') < (b.start || '') ? 1 : -1; });
     if (!ws.length) {
       // nothing logged yet: straight to making a plan or an empty session (the tabs fill in after your first session)
@@ -2958,7 +2959,7 @@
     var tab = ['train', 'lifts', 'trophies', 'history'].indexOf(S.ui.gymTab) >= 0 ? S.ui.gymTab : 'train';
     var h = homeHeader() + gymTabs(tab);
     if (tab === 'train') return h + (training().plan ? planLine() + startCard() : noPlanCard()) + (S.gymStd == null ? levelCard(st) : '') + lastSessCard(st, ws) + volLine(st) + teaserLine(st); // the one-off men's / women's question shows here until answered
-    if (tab === 'lifts') return h + workingCard(st, ws) + liftWinBar(st) + p4pCard(st) + levelMini(st) + volCard(st) + liftsList(st, ws); // 2.79: Big three folded into Benchmarks
+    if (tab === 'lifts') return h + workingCard(st, ws) + liftWinBar(st) + p4pCard(st) + levelMini(st) + volCard(st) + musCard(st) + liftsList(st, ws); // 2.79: Big three folded into Benchmarks
     if (tab === 'trophies') return h + scopeBar(st) + heroGym(st) + bestsCard(st) + achSummary(st);
     return h + historyList(st, ws, EX);
   }
@@ -4240,6 +4241,97 @@
   function planWorkouts(pid) { return training().workouts.filter(function (w) { return w.plan === pid; }); }
   function repsText(sl) { return sl.open ? sl.lo + '+' : sl.lo + (sl.hi !== sl.lo ? '–' + sl.hi : ''); }
   function nextLetter(p) { var used = p.workouts.map(function (x) { return x.id; }); for (var i = 0; i < 26; i++) { var L = String.fromCharCode(65 + i); if (used.indexOf(L) < 0) return L; } return 'Z' + used.length; }
+  // ----- 2.81: the exercise library (exercises.js): suggestions as you type a name, and what picking one fills in -----
+  function EXLIB() { return window.TERRAPIN_EXLIB || []; }
+  var EXABBR = { db: 'dumbbell', dbs: 'dumbbell', bb: 'barbell', kb: 'kettlebell', ohp: 'overhead press', rdl: 'romanian deadlift', rdls: 'romanian deadlift', sldl: 'stiff leg deadlift', bss: 'bulgarian split squat', ext: 'extension', tri: 'triceps', tris: 'triceps', tricep: 'triceps', bi: 'biceps', bis: 'biceps', bicep: 'biceps', pushup: 'push up', pushups: 'push up', pullup: 'pull up', pullups: 'pull up', chinup: 'chin up', chinups: 'chin up', pressup: 'press up', pressups: 'press up', ups: 'up', flies: 'fly', flyes: 'fly', flye: 'fly' };
+  function exNorm(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').map(function (t) {
+      t = EXABBR[t] || t; if (t.indexOf(' ') < 0 && t.length > 3 && /s$/.test(t) && !/ss$/.test(t) && t !== 'triceps' && t !== 'biceps') t = t.slice(0, -1); return t;
+    }).join(' ');
+  }
+  function lev(a, b) { // edit distance, with a swap of two letters counting as one typo
+    var d = [], i, j; for (i = 0; i <= a.length; i++) { d[i] = [i]; } for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  }
+  function exScore(q, name) { // 0 = no match; every word typed has to match a word of the name (start of it, inside it, or one typo off)
+    var n = exNorm(name); exScore.fz = false; if (!q) return 0; if (n === q) return 100; if (n.indexOf(q) === 0) return 90 - n.length / 100;
+    if (n.replace(/ /g, '').indexOf(q.replace(/ /g, '')) === 0) return 80; // typed without spaces: "benchpress"
+    var nt = n.split(' '), s = 0, fz = false;
+    var ok = q.split(' ').every(function (t) { var b = 0; nt.forEach(function (u) { var v = u.indexOf(t) === 0 ? 10 : t.length >= 5 && u.indexOf(t) > 0 ? 6 : t.length >= 5 && Math.min(lev(t, u), lev(t, u.slice(0, t.length))) <= 1 ? 5 : 0; if (v > b) b = v; }); if (b && b < 10) fz = true; s += b; return b > 0; });
+    exScore.fz = ok && fz;
+    return ok ? 40 + s - nt.length * 0.5 : 0;
+  }
+  function exSuggest(raw) {
+    var q = exNorm(raw); if (q.length < 2) return [];
+    var out = [], mineN = {};
+    training().exercises.forEach(function (x) { var s = exScore(q, x.name), fz = exScore.fz, via = null; var L = exLibFor(x.name); if (!s && L) (L.a || []).concat([L.n]).forEach(function (al) { var s2 = exScore(q, al) - 2; if (s2 > s) { s = s2; via = al; fz = exScore.fz; } }); if (s) { out.push({ mine: x, s: s + 5, via: via, fz: fz }); mineN[exNorm(x.name)] = 1; if (L) mineN[L.id] = 1; } });
+    EXLIB().forEach(function (e) { if (mineN[e.id] || mineN[exNorm(e.n)]) return; var best = exScore(q, e.n), fz = exScore.fz, via = null; (e.a || []).forEach(function (al) { var s = exScore(q, al) - 2; if (s > best + 0.01) { best = s; via = al; fz = exScore.fz; } }); if (best) out.push({ lib: e, s: best + (e.p && best < 80 ? 3 : 0), via: via, fz: fz }); });
+    if (out.some(function (o) { return !o.fz; })) out = out.filter(function (o) { return !o.fz; }); // typo matches only when nothing matches properly
+    out.sort(function (u, v) { return v.s - u.s; });
+    return out.slice(0, 5);
+  }
+  function exLibFor(name) { // the library entry with this name or another name for it; word order doesn't matter ("upright barbell row")
+    var q = exNorm(name), r = null, srt = function (s) { return s.split(' ').sort().join(' '); }; if (!q) return null; var qs = srt(q);
+    EXLIB().forEach(function (e) { if (!r && (exNorm(e.n) === q || (e.a || []).some(function (al) { return exNorm(al) === q; }))) r = e; });
+    if (!r) EXLIB().forEach(function (e) { if (!r && [e.n].concat(e.a || []).some(function (al) { return srt(exNorm(al)) === qs; })) r = e; });
+    return r;
+  }
+  function libMus(e) { var o = {}; if (!e) return o; (e.h || []).forEach(function (k) { o[k] = 0.5; }); e.m.forEach(function (k) { o[k] = 1; }); return o; }
+  function musNames() { var N = {}; (window.TERRAPIN_MUSCLES || []).forEach(function (k) { N[k[0]] = k[1]; }); return N; }
+  function musShort(mm) { var N = musNames(), ks = Object.keys(mm || {}); var s = ks.filter(function (k) { return mm[k] === 1; }).map(function (k) { return N[k].toLowerCase(); }).concat(ks.filter(function (k) { return mm[k] === 0.5; }).map(function (k) { return '½ ' + N[k].toLowerCase(); })).join(', '); return s.charAt(0).toUpperCase() + s.slice(1); }
+  var EXKIND = { barbell: 'Barbell', ezbar: 'EZ bar', trapbar: 'Trap bar', smith: 'Smith machine', landmine: 'Landmine', dumbbells: 'Dumbbells', dumbbell: 'One dumbbell', kettlebell: 'Kettlebell', kettlebells: 'Kettlebells', cable: 'Cable', machine: 'Machine', bodyweight: 'Bodyweight', band: 'Band', plate: 'Plate', sled: 'Sled' };
+  // 2.82: give your exercises their muscles from the library when the name matches; names and history are untouched
+  function exMatchRun(T) {
+    var got = [];
+    (T.exercises || []).forEach(function (x) { if (x.muscles || x.musTried) return; var L = exLibFor(x.name); x.musTried = 1; if (!L) return; x.muscles = libMus(L); x.lib = L.id; x.musAuto = 1; got.push(x.id); });
+    if (got.length) { S.ui.matched = (S.ui.matched || []).concat(got); S.ui.matchSeen = false; save(); }
+  }
+  function musChips(mm) { return '<div class="muschips" data-mus>' + (window.TERRAPIN_MUSCLES || []).map(function (k) { var v = (mm || {})[k[0]]; return '<button type="button" class="mus" data-m="' + k[0] + '" data-v="' + (v === 1 ? '1' : v === 0.5 ? 'h' : '0') + '">' + k[1] + '</button>'; }).join('') + '</div>'; }
+  function musRead(bk) { var mus = {}; bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { if (b.dataset.v === '1') mus[b.dataset.m] = 1; else if (b.dataset.v === 'h') mus[b.dataset.m] = 0.5; }); return mus; }
+  function musWire(bk, after) { bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { b.addEventListener('click', function () { b.dataset.v = { '0': '1', '1': 'h', 'h': '0' }[b.dataset.v] || '1'; if (after) after(); }); }); }
+  function exMusSheet(id) { // change one exercise's muscles, from Lifts
+    var x = exMap()[id]; if (!x) return; var L = exLibFor(x.name);
+    sheet(x.name, '<p class="hint">' + (x.musAuto && L ? 'Filled in from Terrapin’s exercise list' + (L.n.toLowerCase() !== x.name.toLowerCase() ? ' (as ' + esc(L.n) + ')' : '') + '. ' : '') + 'Tap a muscle to switch between main, helps (counts as half a set) and not used. Applies to every session you’ve done it in.</p>' + musChips(x.muscles),
+      { ok: 'Save', onOk: function (bk) { x.muscles = musRead(bk); x.musAuto = 0; save(); render(); toast('Muscles saved for ' + exLow(x.name), 'ok'); } });
+    var bk = document.querySelector('.sheet-back:last-child'); if (bk) musWire(bk);
+  }
+  // ----- 2.82: hard sets per muscle. Every logged set counts as hard until effort is logged; main muscles 1, helpers ½ -----
+  var MUS_UP = ['chest', 'back', 'fdelt', 'sdelt', 'rdelt', 'biceps', 'triceps'], MUS_LO = ['quads', 'hams', 'glutes', 'calves', 'abs'];
+  function musCount(st) {
+    var win = liftWin(), from = lwFrom(st, win), ws = st.ws.filter(function (w) { return w.date >= from; }), tot = {}, by = {}, unc = 0, uncEx = {};
+    ws.forEach(function (w) { w.entries.forEach(function (e) { var x = st.EX[e.ex], n = e.sets.length; if (!n) return; var mm = x && x.muscles; if (!mm || !Object.keys(mm).length) { unc += n; uncEx[e.ex] = 1; return; }
+      Object.keys(mm).forEach(function (k) { tot[k] = (tot[k] || 0) + n * mm[k]; by[k] = by[k] || {}; by[k][e.ex] = (by[k][e.ex] || 0) + n * mm[k]; }); }); });
+    var weeks = null, span = '';
+    if (win === 'w4') weeks = 4; else if (win === 'w12') weeks = 12;
+    else if (ws.length && win !== 'session') { var d0 = dn(ws[0].date), d1 = dn(todayISO()); if (win === 'cycle') d1 = dn(ws[ws.length - 1].date); weeks = Math.max(1, (d1 - d0 + 1) / 7); span = win === 'cycle' ? ' (' + (d1 - d0 + 1) + ' days)' : ''; }
+    return { ws: ws, tot: tot, by: by, unc: unc, uncEx: Object.keys(uncEx), weeks: weeks, span: span, win: win };
+  }
+  function musCard(st) {
+    if (!window.TERRAPIN_MUSCLES) return '';
+    var C = musCount(st), N = musNames(); if (!C.ws.length) return '';
+    var per = function (k) { var v = C.tot[k] || 0; return C.weeks ? v / C.weeks : v; };
+    var all = MUS_UP.concat(MUS_LO), top = Math.max(25, Math.max.apply(null, all.map(per)) * 1.08), band = !!C.weeks;
+    var fmt = function (v) { return v === 0 ? '0' : v < 10 ? (Math.round(v * 2) / 2).toString() : Math.round(v).toString(); };
+    var row = function (k) {
+      var v = per(k), cls = !band ? '' : v < 10 ? ' lo' : v > 20 ? ' hi' : ' ok';
+      return '<button type="button" class="musrow' + cls + '" data-act="musOpen" data-m="' + k + '"><span class="n">' + N[k] + '</span><span class="mtrack">' + (band ? '<s style="left:' + (10 / top * 100).toFixed(1) + '%;width:' + (10 / top * 100).toFixed(1) + '%"></s>' : '') + '<i style="width:' + Math.min(100, v / top * 100).toFixed(1) + '%"></i></span><b class="num">' + fmt(v) + '</b></button>';
+    };
+    var hint = C.win === 'session' ? 'in ' + esc((C.ws[C.ws.length - 1] || {}).label || 'your last session') : 'a week · ' + lwName(C.win).toLowerCase() + C.span;
+    var h = '<section class="card musv"><div class="mhead"><h2 class="section-title">Sets per muscle</h2><span class="hint">' + hint + '</span></div>';
+    if (S.ui.matched && S.ui.matched.length && !S.ui.matchSeen) h += '<div class="musmatch"><button type="button" class="mm-t" data-act="musMatch"><b>' + plural(S.ui.matched.length, 'exercise') + ' matched to Terrapin’s list</b><span class="hint">Their muscles are filled in, so this card can count them. Check them</span>' + I.fwd + '</button>' + fx('musMatchDone', 'this note') + '</div>';
+    h += '<div class="musrows"><span class="eyebrow musg">Upper body</span>' + MUS_UP.map(row).join('') + '</div><div class="musrows"><span class="eyebrow musg">Lower body and core</span>' + MUS_LO.map(row).join('') + '</div>';
+    if (band) {
+      var lo = all.filter(function (k) { return per(k) < 10; }).map(function (k) { return N[k].toLowerCase(); }), hi = all.filter(function (k) { return per(k) > 20; }).map(function (k) { return N[k].toLowerCase(); });
+      if (lo.length || hi.length) h += '<p class="hint num musum">' + (lo.length ? '<b>Under 10:</b> ' + lo.join(', ') + '. ' : '') + (hi.length ? '<b>Over 20:</b> ' + hi.join(', ') + '.' : '') + '</p>';
+    }
+    if (C.unc) h += '<button type="button" class="linkbtn musunc" data-act="musUnc">' + plural(C.unc, 'set') + ' not counted: ' + C.uncEx.length + ' exercise' + (C.uncEx.length === 1 ? ' has' : 's have') + ' no muscles yet</button>';
+    h += '<p class="hint gnote">' + (band ? 'Shaded: 10–20 hard sets a week, a common range for building muscle. ' : '') + 'Main muscles count each set, helpers half. Every logged set counts as hard for now; warm-ups and effort come later. Tap a muscle to see which exercises it comes from.</p>';
+    return h + '</section>';
+  }
   function exByName(name) { var n = name.trim().toLowerCase(); return training().exercises.filter(function (e) { return e.name.toLowerCase() === n; })[0] || null; }
   function exFor(name, hold, perSide, lifts) { // find the exercise by name, or add it to your library
     var x = exByName(name), T = training();
@@ -4297,14 +4389,17 @@
   function slotSheet(opts) { // opts: { sl, title, ok, live, onSave(fields), onRemove }
     var sl = opts.sl || {}, x = sl.ex ? exMap()[sl.ex] : null, hold = x ? (x.hold === 'body' || x.hold === 'pair' ? x.hold : 'one') : 'pair', ps = x ? !!x.perSide : false, rest = sl.rest || 90;
     var segH = function (name, opts2, cur) { return '<div class="seg big" role="group" data-f="' + name + '">' + opts2.map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (String(o[0]) === String(cur)) + '">' + o[1] + '</button>'; }).join('') + '</div>'; };
-    var h = '<datalist id="exdl">' + training().exercises.map(function (e) { return '<option value="' + esc(e.name) + '">'; }).join('') + '</datalist>' +
-      '<div class="field"><label class="lbl" for="x-name">Exercise</label><input id="x-name" class="text" type="text" list="exdl" maxlength="50" autocomplete="off" placeholder="Bicep curls" value="' + esc(x ? x.name : '') + '"></div>' +
+    var L0 = x ? exLibFor(x.name) : null, mus0 = x && x.muscles ? x.muscles : libMus(L0);
+    var h = '<div class="field"><label class="lbl" for="x-name">Exercise</label><input id="x-name" class="text" type="text" maxlength="50" autocomplete="off" placeholder="Start typing, e.g. RDL or incline press" value="' + esc(x ? x.name : '') + '" aria-autocomplete="list" aria-controls="x-sug">' +
+      '<div class="exsug" id="x-sug" role="listbox" data-sug hidden></div><p class="hint libhint" data-libhint' + (x && !x.muscles && L0 ? '' : ' hidden') + '>' + (x && !x.muscles && L0 ? 'Muscles suggested from Terrapin’s exercise list. Change them if they’re wrong for you.' : '') + '</p></div>' +
       '<div class="field"><span class="lbl">How it’s held</span>' + segH('hold', [['one', 'One weight'], ['pair', 'A pair'], ['body', 'Your body']], hold) + '<p class="hint" data-holdhint></p></div>' +
       '<div class="field lifts" data-liftsf' + (hold === 'pair' ? '' : ' hidden') + '><span class="lbl">What lifts the weight?</span><div class="lchoice" data-f="lifts" role="group">' +
         [['each', 'Each arm lifts its own', 'Presses, curls, flys, rows, shrugs'], ['both', 'Legs or whole body lift both', 'Lunges, split squats, RDLs, carries']].map(function (o) { return '<button type="button" data-v="' + o[0] + '" aria-pressed="' + (x && x.lifts === o[0]) + '"><b>' + o[1] + '</b><span>' + o[2] + '</span></button>'; }).join('') +
       '</div><p class="hint" data-liftshint></p></div>' +
       '<div class="lrow"><span class="lbl">Reps per side</span>' + segH('ps', [['0', 'No'], ['1', 'Yes']], ps ? '1' : '0') + '</div>' +
       '<p class="hint xhint">Yes if you count each side separately, like lunges, 10 per leg. Curling both arms together is No.</p>' +
+      '<div class="field"><span class="lbl">Muscles worked</span><div class="muschips" data-mus>' + (window.TERRAPIN_MUSCLES || []).map(function (k) { var v = mus0[k[0]]; return '<button type="button" class="mus" data-m="' + k[0] + '" data-v="' + (v === 1 ? '1' : v === 0.5 ? 'h' : '0') + '">' + k[1] + '</button>'; }).join('') + '</div>' +
+      '<p class="hint xhint" data-mushint></p></div>' +
       '<div class="xgrid"><div class="field"><label class="lbl" for="x-sets">Sets</label><div class="stepper"><div class="box"><button type="button" data-st="-1" aria-label="One fewer set">−</button><input id="x-sets" class="val num" type="number" inputmode="numeric" min="1" max="10" value="' + (sl.sets || 3) + '"><button type="button" data-st="1" aria-label="One more set">+</button></div></div></div>' +
       '<div class="field"><span class="lbl">Reps</span><div class="reps"><input id="x-lo" class="text num" type="number" inputmode="numeric" min="1" max="100" aria-label="Reps from" value="' + (sl.lo || 8) + '"><span>to</span><input id="x-hi" class="text num" type="number" inputmode="numeric" min="1" max="100" aria-label="Reps to" placeholder="+" value="' + (sl.open ? '' : sl.hi || 12) + '"></div></div></div>' +
       '<p class="hint xhint">Same number twice for exact reps. Leave the second box empty for as many as you can (8+).</p>' +
@@ -4316,8 +4411,9 @@
     var read = function (bk) {
       var f = function (n) { var b = bk.querySelector('[data-f=' + n + '] [aria-pressed=true]'); return b ? b.dataset.v : null; }, num = function (id) { var e = bk.querySelector(id); return e && e.value !== '' ? parseFloat(e.value) : null; };
       var lo = num('#x-lo'), hi = num('#x-hi');
-      var nm0 = bk.querySelector('#x-name').value.trim(), ex0 = exByName(nm0), h0 = f('hold');
-      return { lifts: f('lifts'), name: nm0, hold: h0 === 'one' ? (ex0 && ex0.hold === 'single' ? 'single' : 'barbell') : h0, perSide: f('ps') === '1', sets: num('#x-sets'), lo: lo, hi: hi == null ? lo : Math.max(lo || 0, hi), open: hi == null, rest: +f('rest'), start: num('#x-start'), step: num('#x-step') || 2.5, drop: f('drop') === '1' };
+      var nm0 = bk.querySelector('#x-name').value.trim(), ex0 = exByName(nm0), h0 = f('hold'), Lr = exLibFor(nm0), mus = {};
+      bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { if (b.dataset.v === '1') mus[b.dataset.m] = 1; else if (b.dataset.v === 'h') mus[b.dataset.m] = 0.5; });
+      return { lib: Lr ? Lr.id : null, big: Lr && Lr.big || null, muscles: mus, lifts: f('lifts'), name: nm0, hold: h0 === 'one' ? (ex0 && ex0.hold === 'single' ? 'single' : !ex0 && Lr && Lr.hold === 'single' ? 'single' : 'barbell') : h0, perSide: f('ps') === '1', sets: num('#x-sets'), lo: lo, hi: hi == null ? lo : Math.max(lo || 0, hi), open: hi == null, rest: +f('rest'), start: num('#x-start'), step: num('#x-step') || 2.5, drop: f('drop') === '1' };
     };
     sheet(opts.title, h, { ok: opts.ok, alt: opts.onRemove ? 'Remove from session' : null, onAlt: opts.onRemove, check: function (bk) {
       var r = read(bk), bad = !r.name ? ['#x-name', 'Name the exercise'] : r.hold === 'pair' && !r.lifts ? ['.lchoice button', 'Choose what lifts the weight'] : !(r.sets >= 1 && r.sets <= 10) ? ['#x-sets', 'Sets: 1 to 10'] : !(r.lo >= 1 && r.lo <= 100) ? ['#x-lo', 'Reps: at least 1'] : null;
@@ -4337,10 +4433,47 @@
     bk.querySelectorAll('[data-st]').forEach(function (b) { b.addEventListener('click', function () { var i = bk.querySelector('#x-sets'); i.value = Math.max(1, Math.min(10, (+i.value || 3) + +b.dataset.st)); }); });
     var nm = bk.querySelector('#x-name');
     nm.addEventListener('input', function () { var e = exByName(nm.value); if (e) { [['hold', e.hold === 'body' || e.hold === 'pair' ? e.hold : 'one'], ['ps', e.perSide ? '1' : '0'], ['lifts', e.lifts || '']].forEach(function (q) { bk.querySelectorAll('[data-f=' + q[0] + '] button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === q[1])); }); }); } holdHint(); });
+    // 2.81: suggestions from your exercises and the library; picking one fills in the form
+    var sugBox = bk.querySelector('[data-sug]'), libHint = bk.querySelector('[data-libhint]'), sugs = [];
+    var setSeg = function (fn, v) { bk.querySelectorAll('[data-f=' + fn + '] button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === String(v))); }); };
+    var musHint = function () {
+      var N = musNames(), m = [], hh = []; bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { if (b.dataset.v === '1') m.push(N[b.dataset.m].toLowerCase()); else if (b.dataset.v === 'h') hh.push(N[b.dataset.m].toLowerCase()); });
+      bk.querySelector('[data-mushint]').innerHTML = (m.length || hh.length ? (m.length ? '<b>Main:</b> ' + m.join(', ') + '. ' : '') + (hh.length ? '<b>Helps (counts as half a set):</b> ' + hh.join(', ') + '. ' : '') : '') + 'Tap a muscle to switch between main, helps and not used.';
+    };
+    var setMus = function (mm) { bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { var v = mm[b.dataset.m]; b.dataset.v = v === 1 ? '1' : v === 0.5 ? 'h' : '0'; }); musHint(); };
+    var say = function (t) { libHint.textContent = t; libHint.hidden = !t; };
+    var pick = function (o) {
+      if (o.mine) {
+        var xm = o.mine, Lm = exLibFor(xm.name); nm.value = xm.name;
+        setSeg('hold', xm.hold === 'body' || xm.hold === 'pair' ? xm.hold : 'one'); setSeg('ps', xm.perSide ? '1' : '0'); setSeg('lifts', xm.lifts || '');
+        setMus(xm.muscles || libMus(Lm)); say(xm.muscles ? '' : Lm ? 'Your exercise. Muscles suggested from Terrapin’s exercise list. Change them if they’re wrong for you.' : '');
+      } else {
+        var e = o.lib; nm.value = e.n;
+        setSeg('hold', e.hold === 'body' || e.hold === 'pair' ? e.hold : 'one'); setSeg('ps', e.ps ? '1' : '0'); setSeg('lifts', e.lifts || ''); setMus(libMus(e));
+        if (!x && e.reps) { var lo = bk.querySelector('#x-lo'), hi = bk.querySelector('#x-hi'); lo.value = e.reps[0]; hi.value = e.reps[1]; }
+        var stp = bk.querySelector('#x-step'); if (stp && e.step) stp.value = e.step;
+        say('Filled in from Terrapin’s exercise list: ' + EXKIND[e.k].toLowerCase() + ', ' + (e.ps ? 'reps per side, ' : '') + 'muscles' + (!x && e.reps ? ', a rep range' : '') + (e.step ? ' and weight step' : '') + '. Change anything that’s different for you.');
+      }
+      sugBox.hidden = true; holdHint();
+    };
+    var showSugs = function () {
+      sugs = exSuggest(nm.value); var raw = nm.value.trim();
+      if (!raw || (sugs.length && (sugs[0].mine ? sugs[0].mine.name : sugs[0].lib.n).toLowerCase() === raw.toLowerCase())) { sugBox.hidden = true; return; } // typed exactly: nothing to suggest
+      sugBox.innerHTML = sugs.map(function (o, i) {
+        if (o.mine) { var Lm = exLibFor(o.mine.name), mm = o.mine.muscles || libMus(Lm); return '<button type="button" class="sug" role="option" data-i="' + i + '"><b>' + esc(o.mine.name) + '</b><span class="hint">Your exercise' + (Object.keys(mm).length ? ' · ' + musShort(mm) : '') + (o.via ? ' · matches “' + esc(o.via) + '”' : '') + '</span></button>'; }
+        var e = o.lib; return '<button type="button" class="sug" role="option" data-i="' + i + '"><b>' + esc(e.n) + '</b><span class="hint">' + EXKIND[e.k] + ' · ' + musShort(libMus(e)) + (o.via ? ' · matches “' + esc(o.via) + '”' : '') + '</span></button>';
+      }).join('') + '<button type="button" class="sug own" data-i="own">' + (sugs.length ? 'None of these: use “' + esc(raw) + '” as your own' : 'Not in Terrapin’s list: use “' + esc(raw) + '” as your own exercise') + '</button>';
+      sugBox.hidden = false;
+      sugBox.querySelectorAll('.sug').forEach(function (b) { b.addEventListener('click', function () { if (b.dataset.i === 'own') { sugBox.hidden = true; say('Your own exercise. Set how it’s held and the muscles it works below.'); return; } pick(sugs[+b.dataset.i]); }); });
+    };
+    nm.addEventListener('input', function () { say(''); showSugs(); });
+    bk.querySelectorAll('[data-mus] .mus').forEach(function (b) { b.addEventListener('click', function () { b.dataset.v = { '0': '1', '1': 'h', 'h': '0' }[b.dataset.v] || '1'; musHint(); }); });
+    musHint();
     holdHint(); if (!x) nm.focus();
   }
   function slotFrom(r, old) { // a plan slot from the sheet's fields; the same exercise keeps its slot id, a different one starts fresh
     var x = exFor(r.name, r.hold, r.perSide, r.lifts), keep = old && old.ex === x.id;
+    if (r.muscles && Object.keys(r.muscles).length) x.muscles = r.muscles; if (r.lib && !x.lib) x.lib = r.lib; if (r.big && !x.big && !bigOf(x.id, x)) x.big = r.big; // 2.81
     var sl = { slot: keep ? old.slot : newId('s-'), ex: x.id, sets: r.sets, lo: r.lo, hi: r.open ? r.lo : r.hi, rest: r.rest, step: r.step };
     if (r.open) sl.open = true; if (r.start) sl.start = r.start; if (r.drop) sl.dropAsNeeded = true; if (keep && old.from) sl.from = old.from;
     return sl;
@@ -4660,6 +4793,24 @@
       });
       h += '<p class="hint pickfoot">' + left + ' more to unlock. Each one you pass becomes a unit.</p></div>';
       sheet('Count it in', h, { list: true, onPick: function (id) { if (id === '__new') { setTimeout(function () { unitSheet(null, true); }, 220); return; } var y = window.scrollY; S.ui.allUnit = id; save(); render(); window.scrollTo(0, y); } });
+    },
+    musOpen: function (el) {
+      var st = gymStats(), C = musCount(st), k = el.dataset.m, N = musNames(), by = C.by[k] || {}, ids = Object.keys(by).sort(function (u, v) { return by[v] - by[u]; });
+      var f = function (v) { v = C.weeks ? v / C.weeks : v; return v < 10 ? (Math.round(v * 2) / 2).toString() : Math.round(v).toString(); };
+      var body = ids.length ? '<div class="picklist">' + ids.map(function (id) { var x = st.EX[id], m = x.muscles[k]; return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(x.name) + '<span class="hint"> · ' + (m === 1 ? 'main' : 'helps, counts half') + '</span></span><span class="num pr-r">' + f(by[id]) + '</span></button>'; }).join('') + '</div>'
+        : '<p class="hint">Nothing in this period works your ' + N[k].toLowerCase() + ' as a main or helping muscle.</p>';
+      sheet(N[k] + ' · ' + f(C.tot[k] || 0) + (C.weeks ? ' sets a week' : ' sets'), body + '<p class="hint gnote">Tap an exercise to change which muscles it counts for.</p>', { list: true, closeLabel: 'Done', onPick: function (id) { exMusSheet(id); } });
+    },
+    musMatch: function () {
+      var ex = exMap(), ids = (S.ui.matched || []).filter(function (id) { return ex[id]; });
+      sheet('Matched to Terrapin’s list', '<p class="hint">Your names and history stay as they are. Each exercise now counts towards the muscles shown. Tap one to change them.</p><div class="picklist">' + ids.map(function (id) { var x = ex[id], L = exLibFor(x.name); return '<button type="button" class="pickrow mrow" data-pick="' + esc(id) + '"><span><b>' + esc(x.name) + '</b><span class="hint mm-m">' + musShort(x.muscles || {}) + (L && L.n.toLowerCase() !== x.name.toLowerCase() ? ' · as ' + esc(L.n) : '') + '</span></span></button>'; }).join('') + '</div>',
+        { list: true, closeLabel: 'Looks right', onPick: function (id) { exMusSheet(id); } });
+      var bk = document.querySelector('.sheet-back:last-child'), cl = bk && bk.querySelector('[data-close]'); if (cl) cl.addEventListener('click', function () { S.ui.matchSeen = true; save(); render(); });
+    },
+    musMatchDone: function () { S.ui.matchSeen = true; save(); render(); },
+    musUnc: function () {
+      var st = gymStats(), C = musCount(st);
+      sheet('Not counted yet', '<p class="hint">These aren’t in Terrapin’s list, so their muscles are unknown. Tap one to set them.</p><div class="picklist">' + C.uncEx.map(function (id) { return '<button type="button" class="pickrow" data-pick="' + esc(id) + '"><span>' + esc(st.EX[id].name) + '</span></button>'; }).join('') + '</div>', { list: true, closeLabel: 'Done', onPick: function (id) { exMusSheet(id); } });
     },
     liftWinPick: function () {
       var st = gymStats(), cur = liftWin();
