@@ -1588,3 +1588,15 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 .livee1 { line-height: 1.125rem; text-box: none; }
 .livee1 .lneed { margin-top: var(--s1); }
 .libhint { margin-bottom: var(--s2); }
+
+/* 2.83: Today cells show weight × reps with the e1RM under, coloured against the same set last time */
+.cmp .td { flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.125rem; gap: 0; }
+.cmp .td .e1 { display: block; margin-top: 2px; font-size: .75rem; font-weight: 500; color: inherit; opacity: .8; }
+.cmp .td.up { color: var(--steady); }
+.cmp .td.dn { color: var(--fast); }
+.cmp .td.lv { color: var(--soft); }
+.livee1 .up { color: var(--steady); font-weight: 600; } .livee1 .dn { color: var(--fast); font-weight: 600; } .livee1 .lv { color: var(--soft); font-weight: 600; }
+
+/* 2.83: the comparison line sits centred under the boxes; a set marked to move up shows a purple arrow, like the switch */
+.livee1 { text-align: center; }
+.cmp .lt .e1 .upmark { color: var(--accent); font-weight: 700; font-size: .85rem; margin-left: 2px; }

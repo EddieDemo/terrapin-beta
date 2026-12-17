@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.82';
+  var VERSION = '2.83';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -3734,7 +3734,7 @@
     if (x.hold === 'body') return { w: s1.w, r: s1.r + 1, band: s1.band, up: false, why: '<b>' + s1.r + ' reps</b> on your first set last time, so aim for <b>' + (s1.r + 1) + '</b>.' };
     var allTop = lt.e.sets.every(function (s) { return s.w < s1.w || s.r >= hi; }) && s1.r >= hi;
     if (s1.r >= hi) {
-      var nw = Math.round((s1.w + slotStep(sl, x)) * 100) / 100, est = e1(s1.w, s1.r), rr = est ? Math.floor(30 * (est / nw - 1)) + 1 : lo;
+      var nw = Math.round((s1.w + slotStep(sl, x)) * 100) / 100, est = e1(s1.w, s1.r), rr = est ? (beatReps(est, nw) || hi) : lo;
       var beat = Math.max(lo, Math.min(hi, rr));
       return { w: nw, r: hi, beat: beat, up: true, why: (allTop ? 'You got <b>' + hi + ' reps on every set</b>' : 'You hit <b>' + s1.r + ' reps</b> on your first set') + ' last time, the top of ' + lo + '–' + hi + ', so try <b>' + numFmt(nw) + ' kg</b> today. ' +
         (beat < hi ? '<b>' + beat + ' reps</b> beats last time; <b>' + hi + '</b> moves you up again.' : 'Aim for <b>' + hi + ' reps</b>.') };
@@ -3749,7 +3749,7 @@
     var lo = sl ? sl.lo : 8, hi = sl ? sl.hi : 12, nth = 'set ' + (i + 1);
     if (x.hold === 'body') return { w: l.w, r: l.r + 1, band: l.band, up: false, why: '<b>' + l.r + ' reps</b> on ' + nth + ' last time, so aim for <b>' + (l.r + 1) + '</b>.' };
     if (wantsUp(l, sl, x)) {
-      var nw = Math.round((l.w + slotStep(sl, x)) * 100) / 100, est = e1(l.w, l.r), rr = est ? Math.floor(30 * (est / nw - 1)) + 1 : lo, beat = Math.max(lo, Math.min(hi, rr));
+      var nw = Math.round((l.w + slotStep(sl, x)) * 100) / 100, est = e1(l.w, l.r), rr = est ? (beatReps(est, nw) || hi) : lo, beat = Math.max(lo, Math.min(hi, rr));
       return { w: nw, r: beat, up: true, why: (l.up ? 'You marked ' + nth + ' to <b>move up</b>' : 'You hit <b>' + l.r + ' reps</b> on ' + nth + ', the top of ' + lo + '–' + hi) + ' last time, so try <b>' + numFmt(nw) + ' kg</b>. <b>' + beat + ' reps</b> beats last time.' };
     }
     var r = Math.min(hi, l.r + 1);
@@ -3758,25 +3758,26 @@
   function suggestFirst(sl, x, lt) { return lt ? suggestSet(sl, x, lt.e.sets[0], 0) : null; }
   function draftFor(a, ei) {
     var en = a.entries[ei], x = exMap()[en.ex], sl = en.slotDef, i = en.sets.length, lt = en.lt, lts = lt ? lt.e.sets : [], hi = sl ? sl.hi : 12, d;
-    var sg = suggestSet(sl, x, lts[i], i);
-    if (sg) d = { w: sg.w, r: sg.r, band: sg.band };
+    var l0 = lts[i];
+    if (l0) d = { w: l0.w, r: l0.r, band: l0.band }; // 2.83: start at last time; beating it is your call (the card says how)
     else if (i === 0) d = { w: x.hold === 'body' ? 0 : (sl && sl.start) || 0, r: sl ? sl.lo : 10 };
     else { var prev = en.sets[i - 1]; d = { w: prev.w, r: prev.r, band: prev.band }; }
     d.up = x.hold !== 'body' && d.r >= hi; d.upSet = false; // "move up next time": on by itself at the top of the range, until you change it
     return d;
   }
   // Live e1RM while you enter a set: against the same set last time, and what beats it at this weight
-  function liveLine(a, ei, d) {
-    var en = a.entries[ei], x = exMap()[en.ex], i = en.sets.length, l = en.lt ? en.lt.e.sets[i] : null;
-    if (x.hold === 'body') return l ? (+d.r > l.r ? '<b class="up">' + d.r + ' reps beats set ' + (i + 1) + ' last time (' + l.r + ')</b>' : 'Set ' + (i + 1) + ' last time: <b>' + l.r + ' reps</b>' + (+d.r === l.r ? ', level' : '')) : '';
-    var e = e1(+d.w, +d.r), el = l ? e1(l.w, l.r) : null;
+  // 2.83: the fewest reps at weight w whose e1RM beats target by the same margin the live line calls "beats" (over 0.05 kg).
+  // Counting up avoids the rounding slip where 30 × (50.67 / 40 − 1) came out as 7.999… and said 8 reps beat 40 × 8.
+  function beatReps(target, w) { if (!(w > 0) || target == null) return null; for (var r = 1; r <= 15; r++) { var v = e1(w, r); if (v != null && v - target > 0.05) return r; } return null; }
+  function liveLine(a, ei, d) { // 2.83: one line, coloured like the Today cell
+    var en = a.entries[ei], x = exMap()[en.ex], i = en.sets.length, l = en.lt ? en.lt.e.sets[i] : null, nth = 'set ' + (i + 1) + ' last time';
+    if (!l) return '';
+    var v = setVs(x, d, l);
+    if (x.hold === 'body') { var dr = Math.abs(+d.r - l.r); return v === 'up' ? '<span class="up">Beats ' + nth + ' by ' + plural(dr, 'rep') + '</span>' : v === 'dn' ? '<span class="dn">' + plural(dr, 'rep') + ' short of ' + nth + '</span>' : '<span class="lv">Level with ' + nth + '</span>'; }
+    var e = e1(+d.w, +d.r), el = e1(l.w, l.r);
     if (e == null) return +d.r > 15 ? 'No e1RM above 15 reps' : '';
-    var s = 'e1RM <b class="num">' + f1(e) + ' kg</b>';
-    if (el != null) {
-      var dif = e - el; s += ' · set ' + (i + 1) + ' last time ' + f1(el) + ' kg · ' + (dif > 0.05 ? '<b class="up">beats it by ' + f1(dif) + ' kg</b>' : dif > -0.05 ? '<b>level</b>' : '<span>' + f1(-dif) + ' kg short</span>');
-      if (+d.w > 0) { var need = Math.floor(30 * (el / +d.w - 1)) + 1; if (need >= 1 && need <= 15) s += '<span class="lneed">At ' + numFmt(+d.w) + ' kg, <b>' + need + (need === 1 ? ' rep' : ' reps') + '</b> beats it.</span>'; }
-    }
-    return s;
+    var dk = f1(Math.abs(e - el)) + ' kg';
+    return v === 'up' ? '<span class="up">Beats ' + nth + ' by ' + dk + '</span>' : v === 'dn' ? '<span class="dn">' + dk + ' short of ' + nth + '</span>' : '<span class="lv">Level with ' + nth + '</span>';
   }
   function setControls(a, ei, d, compact) {
     var en = a.entries[ei], x = exMap()[en.ex], sd = en.slotDef || { lo: 8, hi: 12 }, step = slotStep(sd, x);
@@ -3869,6 +3870,7 @@
     var d = a.draft, en = a.entries[a.cur], x = exMap()[en.ex], sd = en.slotDef || { hi: 12 };
     if (!d.upSet && x.hold !== 'body') d.up = +d.r >= sd.hi;
     var L = document.querySelector('[data-live]'); if (L) L.innerHTML = liveLine(a, a.cur, d);
+    var C = document.querySelector('[data-livecell]'); if (C) { var lc = en.lt ? en.lt.e.sets[en.sets.length] : null; C.innerHTML = setCell(x, d); C.className = C.className.replace(/\b(up|dn|lv)\b/g, '').replace(/\s+/g, ' ').trim() + ' ' + (setVs(x, d, lc) || 'lv'); }
     var U = document.querySelector('[data-act=toggleUp]'); if (U) { U.classList.toggle('on', !!d.up); U.setAttribute('aria-checked', !!d.up); var hh = U.querySelector('.hint'); if (hh) hh.textContent = d.upSet ? 'your choice' : d.up ? 'top of the range' : ''; }
   }
   function logSet() {
@@ -4106,6 +4108,13 @@
     return h + exerciseCard(a);
   }
   function setText(x, s) { return x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') + ' × ' + s.r : numFmt(s.w) + ' kg × ' + s.r; }
+  function setVs(x, s, l) { // 'up' | 'dn' | 'lv' | '' (nothing to compare with)
+    if (!l || !s) return '';
+    if (x.hold === 'body') return +s.r > l.r ? 'up' : +s.r < l.r ? 'dn' : 'lv';
+    var es = e1(+s.w, +s.r), el = e1(l.w, l.r); if (es == null || el == null) return +s.w > l.w || (+s.w === l.w && +s.r > l.r) ? 'up' : +s.w === l.w && +s.r === l.r ? 'lv' : 'dn';
+    return es - el > 0.05 ? 'up' : el - es > 0.05 ? 'dn' : 'lv';
+  }
+  function setCell(x, s) { var e = x.hold === 'body' ? null : e1(+s.w, +s.r); return '<span class="sx">' + setText(x, { w: +s.w, r: +s.r, band: s.band }) + '</span>' + (e ? '<small class="e1">e1RM ' + f1(e) + '</small>' : ''); }
   function cmpTable(a, ei, mode) {
     var en = a.entries[ei], x = exMap()[en.ex], sd = en.slotDef || { sets: 3 }, n = en.sets.length, planned = sd.sets, lt = en.lt, lts = lt ? lt.e.sets : [];
     var adding = n < planned || a.addExtra || mode === 'rest', d = a.draft || draftFor(a, ei);
@@ -4113,14 +4122,10 @@
     var h = '<div class="cmp" role="table"><span class="h" role="columnheader">Set</span><span class="h" role="columnheader">' + (lt ? 'Last time (' + (lt.same ? esc(lt.label) : 'in ' + esc(lt.label)) + ')' : 'Last time') + '</span><span class="h" role="columnheader">Today · ' + repsText(sd) + '</span>';
     for (var i = 0; i < rows; i++) {
       var l = lts[i], t = en.sets[i], cls = '', tx = '–', nx = '';
-      if (t) { tx = setText(x, t); var et = e1(t.w, t.r), el = l && e1(l.w, l.r); var bt = l && (x.hold === 'body' || et == null || el == null ? (t.w > l.w || (t.w === l.w && t.r > l.r)) : et > el + 1e-9); cls = bt ? 'td up' : 'td'; }
-      else if (i === n && adding) {
-        nx = ' nxrow';
-        if (mode === 'rest') { tx = setText(x, { w: d.w, r: d.r, band: d.band }); cls = 'td nx'; }
-        else { tx = i >= planned ? 'extra' : 'now'; cls = 'td cur'; }
-      }
-      h += '<span class="n num' + nx + '">' + (i + 1) + '</span><span class="lt num' + nx + '">' + (l ? setText(x, l) + (x.hold !== 'body' && e1(l.w, l.r) ? '<small class="e1">e1RM ' + f1(e1(l.w, l.r)) + (l.up ? ' · ↑' : '') + '</small>' : '') : '–') + '</span>' +
-        (t ? '<button type="button" class="' + cls + ' num" data-act="editSet" data-ei="' + ei + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + ': ' + tx + '. Edit">' + tx + (t.note ? ' <span class="hint">✎</span>' : '') + '</button>' : '<span class="' + (cls || 'td muted') + nx + ' num">' + tx + '</span>');
+      if (t) { tx = setCell(x, t); cls = 'td ' + (setVs(x, t, l) || 'lv'); }
+      else if (i === n && adding) { nx = ' nxrow'; tx = setCell(x, d); cls = 'td live ' + (setVs(x, d, l) || 'lv'); } // 2.83: mirrors the boxes as you change them
+      h += '<span class="n num' + nx + '">' + (i + 1) + '</span><span class="lt num' + nx + '">' + (l ? setText(x, l) + (x.hold !== 'body' && e1(l.w, l.r) ? '<small class="e1">e1RM ' + f1(e1(l.w, l.r)) + (l.up ? ' <b class="upmark" title="Marked to move up">↑</b>' : '') + '</small>' : '') : '–') + '</span>' +
+        (t ? '<button type="button" class="' + cls + ' num" data-act="editSet" data-ei="' + ei + '" data-i="' + i + '" aria-label="Set ' + (i + 1) + ': ' + setText(x, t) + '. Edit">' + tx + (t.note ? ' <span class="hint">✎</span>' : '') + '</button>' : '<span class="' + (cls || 'td muted') + nx + ' num"' + (cls.indexOf('live') >= 0 ? ' data-livecell' : '') + '>' + tx + '</span>');
     }
     return h + '</div>';
   }
