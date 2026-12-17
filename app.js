@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.83';
+  var VERSION = '2.84';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -3727,20 +3727,6 @@
     return any;
   }
   function slotStep(sl, x) { return sl && sl.step ? sl.step : (x && x.hold === 'barbell' ? 2.5 : 2.5); }
-  // Double progression on the first, heaviest set; later sets follow what you did today
-  function suggestFirst(sl, x, lt) {
-    if (!lt) return null;
-    var s1 = lt.e.sets[0], lo = sl ? sl.lo : 8, hi = sl ? sl.hi : 12;
-    if (x.hold === 'body') return { w: s1.w, r: s1.r + 1, band: s1.band, up: false, why: '<b>' + s1.r + ' reps</b> on your first set last time, so aim for <b>' + (s1.r + 1) + '</b>.' };
-    var allTop = lt.e.sets.every(function (s) { return s.w < s1.w || s.r >= hi; }) && s1.r >= hi;
-    if (s1.r >= hi) {
-      var nw = Math.round((s1.w + slotStep(sl, x)) * 100) / 100, est = e1(s1.w, s1.r), rr = est ? (beatReps(est, nw) || hi) : lo;
-      var beat = Math.max(lo, Math.min(hi, rr));
-      return { w: nw, r: hi, beat: beat, up: true, why: (allTop ? 'You got <b>' + hi + ' reps on every set</b>' : 'You hit <b>' + s1.r + ' reps</b> on your first set') + ' last time, the top of ' + lo + '–' + hi + ', so try <b>' + numFmt(nw) + ' kg</b> today. ' +
-        (beat < hi ? '<b>' + beat + ' reps</b> beats last time; <b>' + hi + '</b> moves you up again.' : 'Aim for <b>' + hi + ' reps</b>.') };
-    }
-    return { w: s1.w, r: Math.min(hi, s1.r + 1), up: false, why: 'Same weight as last time. Aim for <b>' + Math.min(hi, s1.r + 1) + ' reps</b> on your first set (last time ' + s1.r + ').' };
-  }
   // Was this set marked to move up? Sets logged before 2.75 have no flag: the old rule (top of the range) stands in.
   function wantsUp(s, sl, x) { if (!s || x.hold === 'body') return false; if (s.up != null) return !!s.up; return s.r >= (sl ? sl.hi : 12); }
   // A set's starting point: the same set last time, a step heavier if it was marked to move up, aiming for one more rep

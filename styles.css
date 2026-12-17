@@ -1600,3 +1600,8 @@ button.mrow.mystery { width: calc(100% + 2 * var(--s3)); }
 /* 2.83: the comparison line sits centred under the boxes; a set marked to move up shows a purple arrow, like the switch */
 .livee1 { text-align: center; }
 .cmp .lt .e1 .upmark { color: var(--accent); font-weight: 700; font-size: .85rem; margin-left: 2px; }
+
+/* 2.84: every cell in a row is the row's full height, so each row's dividing line lines up across all three columns */
+.cmp { align-items: stretch; }
+.cmp > .n, .cmp > .h { align-items: center; }
+.cmp > .lt, .cmp > .td { justify-content: center; }
