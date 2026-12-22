@@ -8,7 +8,7 @@
   var LIVE_KEY = 'purpleturtle.v1'; // kept from the app's old name so existing weigh-ins carry over
   var IS_BETA = /\/terrapin-beta\//.test(location.pathname);
   var KEY = IS_BETA ? 'purpleturtle.beta.v1' : LIVE_KEY;
-  var VERSION = '2.87';
+  var VERSION = '2.89';
   if (IS_BETA) { try { if (!localStorage.getItem(KEY) && localStorage.getItem(LIVE_KEY)) { localStorage.setItem(KEY, localStorage.getItem(LIVE_KEY)); localStorage.setItem(KEY + '.copied', new Date().toISOString()); } } catch (e) {} }
   var LB = 0.45359237;          // kg per lb
   var KCAL_PER_KG = 7700;       // approx. energy in 1 kg of body-weight change
@@ -1455,7 +1455,8 @@
         '<p class="hint">Beginner to Elite for squat, bench and deadlift, as multiples of your bodyweight. They’re common coaching rules of thumb, not a ranking against other lifters. Men’s and women’s benchmarks differ; DOTS uses this choice too.</p></div>' : '') +
       (S.gym ? levelPicker() : '') +
       (S.gym ? '<div class="group"><div class="lrow"><span class="lbl">Count bodyweight exercises</span>' + seg('gymBody', [['0', 'Off'], ['1', 'On']], S.gymBody ? '1' : '0') + '</div>' +
-        '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and Total achievements, using your trend weight that day. Band help can’t be measured, so banded sets count as full bodyweight.</p></div>' : '') +
+        '<p class="hint">Adds your bodyweight × reps for pull-ups and other bodyweight exercises to weight lifted and Total achievements, using your trend weight that day. Banded sets count as full bodyweight here: band help is only an estimate.</p></div>' : '') +
+      (S.gym ? bandsGroup() : '') +
       (S.gym ? '<div class="group">' + gymFileBtn('Import workouts', 'btn secondary') + '<p class="hint">' + (hasWorkouts() ? S.training.workouts.length + ' workouts so far. ' : '') + 'Add sessions from Gym Log or a workout history file. Sessions you already have are skipped.</p></div>' : '') + '</section>';
     if (S.gym) h += unitsCard();
     h += '<section class="card"><h2 class="section-title">Goal</h2>' + seg('goal', [['lose', 'Lose'], ['maintain', 'Maintain'], ['gain', 'Gain'], ['track', 'Track']], p.goal, true);
@@ -1873,10 +1874,15 @@
   // Everything the Gym page shows, worked out from the history in one pass (oldest first)
   function gymStats() {
     var T = training(), EX = exMap(T), ws = T.workouts.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : (a.start || '') < (b.start || '') ? -1 : 1; });
-    var st = { total: 0, bodies: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, lift: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
+    var st = { total: 0, bodies: 0, bestRep: null, bestSet: null, bestSess: null, unlock: {}, unlockBy: {}, lift: {}, bw: {}, bwMs: {}, lvl: {}, series: {}, bseries: {}, rec: {}, pr: {}, prCount: {}, weeks: {}, last: ws.length ? ws[ws.length - 1] : null, ws: ws, EX: EX };
     var run = {}, runB = st.repBest = {}; // runB: most reps by bodyweight exercise, band and added weight
     ws.forEach(function (w) {
       var kg = 0, prs = {}, bwW = bwOn(w.date), bwC = S.gymBody ? bwW : null, sessB = {};
+      if (!w.partial && bwW) w.entries.forEach(function (e) { // 2.89: estimated strength on pull-ups and dips, band help taken off
+        if (!fullBw(e.ex, EX[e.ex])) return; var bb = null;
+        e.sets.forEach(function (q) { var v = q.r > 0 && q.r <= 15 ? effE1(q, bwW) : null; if (v != null && (!bb || v > bb.v)) bb = { v: v, s: q, eff: effKg(q, bwW) }; });
+        if (bb) { var SB = st.bseries[e.ex] = st.bseries[e.ex] || [], pv = SB.length ? Math.max.apply(null, SB.map(function (q) { return q.v; })) : 0; SB.push({ d: w.date, v: bb.v, s: bb.s, eff: bb.eff, w: w, bw: bwW, pr: !SB.length || bb.v > pv + 1e-9 }); }
+      });
       st.bw[w.id] = bwW;
       w.entries.forEach(function (e, ei) {
         var x = EX[e.ex]; if (!x) return;
@@ -2168,6 +2174,63 @@
   function adjRef() { return ADJ_REF[dotsSex() === 'f' ? 'f' : 'm']; }
   function adjAt(v, bw) { return bw ? v * Math.pow(adjRef() / bw, ADJ_EXP) : null; }
   function p4p(v, bw) { var a = adjAt(v, bw); return a == null ? null : Math.round(a * 10); } // pound-for-pound: e1RM scaled to an average-weight adult, × 10, no unit
+  // 2.89: assistance bands. Help is a range (slight stretch to full stretch, from the maker's chart); its middle is our estimate.
+  var BAND_PRESET = [{ n: 'Red', mm: 13, lo: 2, hi: 16, c: '#d8343a' }, { n: 'Black', mm: 22, lo: 4, hi: 23, c: '#2b2b30' }, { n: 'Purple', mm: 32, lo: 11, hi: 36, c: '#6d4ed6' }, { n: 'Green', mm: 44, lo: 23, hi: 54, c: '#2fa84f' }, { n: 'Blue', mm: 64, lo: 27, hi: 68, c: '#2563d9' }];
+  var BAND_COLS = ['#d8343a', '#f07c1e', '#e8c31b', '#2fa84f', '#2563d9', '#6d4ed6', '#2b2b30', '#9aa0a6'];
+  // 2.89, once: a pull-up or dip set whose note names a band ("Purple band") gets that band. Before 2.89 the band couldn't be changed mid-session.
+  function migrateBandNotes() {
+    if (S.migr289 || !S.training || !S.training.workouts) return; S.migr289 = true;
+    var EX = exMap(), names = bandsAll().map(function (b) { return b.n; }), n = 0;
+    S.training.workouts.forEach(function (w) { w.entries.forEach(function (e) { if (!fullBw(e.ex, EX[e.ex])) return; e.sets.forEach(function (q) {
+      if (!q.note) return; var hit = {}; (q.note.match(/\b([a-z]+)\s+band\b/gi) || []).forEach(function (m) { var c = m.split(/\s+/)[0].toLowerCase(), b = names.filter(function (nm) { return nm.toLowerCase() === c; })[0]; if (b) hit[b] = 1; });
+      var ks = Object.keys(hit); if (ks.length === 1 && q.band !== ks[0]) { q.band = ks[0]; n++; }
+    }); }); });
+    save(); return n;
+  }
+  function fullBw(id, x) { var t = id + ' ' + (x ? x.name : ''); return !!x && x.hold === 'body' && /pull.?ups?\b|chin.?ups?\b|\bdips?\b|muscle.?ups?\b/i.test(t) && !/bench/i.test(t); } // you lift all of your bodyweight: an estimated e1RM makes sense
+  function bandsAll() { return (S.gymBands || BAND_PRESET).slice().sort(function (a, b) { return bandHelp(b) - bandHelp(a); }); }
+  function bandHelp(b) { return b ? (b.lo + b.hi) / 2 : 0; }
+  function bandOf(name) { if (!name) return null; var k = String(name).toLowerCase(); return bandsAll().filter(function (b) { return b.n.toLowerCase() === k; })[0] || null; }
+  function lighterBand(b) { var L = bandsAll(), i = L.indexOf(b); return i >= 0 && i < L.length - 1 ? L[i + 1] : null; } // null: no band is next
+  // Effective weight: your weight plus any added weight, minus the band's estimated help. null when a band isn't in your list.
+  function effKg(s, bw) { if (!bw) return null; var b = s.band ? bandOf(s.band) : null; if (s.band && !b) return null; var k = bw + (s.w > 0 ? s.w : 0) - bandHelp(b); return k > 0 ? k : null; }
+  function effE1(s, bw) { var k = effKg(s, bw); return k ? e1(k, s.r) : null; }
+  function bandSw(b) { return '<span class="bsw" style="background:' + (b ? b.c : 'transparent') + '"' + (b ? '' : ' data-none') + '></span>'; }
+  function bandName(n) { return n ? n.toLowerCase() + ' band' : 'no band'; }
+  // 2.88: plan changes. Each entry keeps what it aimed for (e.rx: sets, rep range, rest, together); per-set ranges are e.reps (2.86+).
+  // Sessions logged before 2.88 have no e.rx: only a switch to per-set ranges and a lasting change in the number of sets can be seen.
+  function rxOf(sd) { var o = { n: sd.sets, lo: sd.lo, hi: sd.hi, rest: sd.rest || 90 }; if (sd.open) o.open = 1; if (sd.together) o.tog = 1; return o; }
+  function rxDesc(e) { var rx = e.rx, per = perSet({ reps: e.reps }); return { n: rx ? rx.n : e.sets.length, known: !!rx, lo: rx ? rx.lo : null, hi: rx ? rx.hi : null, open: !!(rx && rx.open), rest: rx ? rx.rest : null, tog: !!(rx && rx.tog), per: per, reps: per ? e.reps : null }; }
+  function styleName(reps) { var up = true, dn = true; for (var i = 1; i < reps.length; i++) { if (reps[i][0] < reps[i - 1][0] || reps[i][1] < reps[i - 1][1]) up = false; if (reps[i][0] > reps[i - 1][0] || reps[i][1] > reps[i - 1][1]) dn = false; } return up ? 'reverse pyramid' : dn ? 'pyramid' : 'per-set ranges'; }
+  function rxText(d, style) { return d.per ? styleName(d.reps) : d.lo != null ? d.n + ' × ' + repsText(d) : d.n + (style ? ' straight sets' : d.n === 1 ? ' set' : ' sets'); }
+  function planChanges(st, id) {
+    st._chg = st._chg || {}; if (st._chg[id]) return st._chg[id];
+    var by = {}, keys = [], out = [];
+    st.ws.slice().sort(function (u, v) { return u.date < v.date ? -1 : u.date > v.date ? 1 : (u.start || '') < (v.start || '') ? -1 : 1; }).forEach(function (w) {
+      if (w.partial) return;
+      w.entries.forEach(function (e) { if (e.ex !== id || !e.sets.length) return; var k = e.slot || '-'; if (!by[k]) { by[k] = []; keys.push(k); } by[k].push({ w: w, d: rxDesc(e) }); });
+    });
+    keys.forEach(function (k) {
+      var E = by[k];
+      for (var i = 1; i < E.length; i++) {
+        var a = E[i - 1].d, b = E[i].d, both = a.known && b.known, ch = [], ex = [], nx = E[i + 1], pv = E[i - 2];
+        if (a.per !== b.per) ch.push('style'); else if (a.per && !sameReps(a.reps, b.reps)) ch.push('ranges');
+        // without e.rx the logged count stands in for the plan: only a count that lasts (and wasn't a one-off before) counts as a change
+        if (a.n !== b.n && (b.known || (nx && nx.d.n === b.n)) && (a.known || !pv || pv.d.n === a.n)) ch.push('sets');
+        if (both && !a.per && !b.per && (a.lo !== b.lo || a.hi !== b.hi || a.open !== b.open)) ch.push('reps');
+        if (both && a.rest !== b.rest) ex.push('rest ' + mmss(b.rest) + ' <span class="was">(was ' + mmss(a.rest) + ')</span>');
+        if (both && a.tog !== b.tog && (a.per || b.per)) ex.push(b.tog ? 'all sets move up together' : 'each set moves up on its own');
+        if (!ch.length && !ex.length) continue;
+        var c0 = ch[0], st0 = c0 === 'style', now = ch.length ? rxText(b, st0) : '', was = ch.length ? rxText(a, st0) : '';
+        out.push({ d: E[i].w.date, wid: E[i].w.id, wk: E[i].w.workout || '', slot: k,
+          lab: c0 === 'style' ? (b.per ? (styleName(b.reps) === 'per-set ranges' ? 'Per-set reps' : 'Pyramid') : 'Straight sets') : c0 === 'ranges' ? 'New ranges' : c0 === 'sets' ? b.n + ' sets' : c0 === 'reps' ? repsText(b) + ' reps' : null,
+          ro: ch.length ? '<b>Plan changed:</b> ' + now + ' <span class="was">· was ' + was + '</span>' : '',
+          row: 'Plan changed: ' + [ch.length ? now + ' <span class="was">(was ' + was + ')</span>' : ''].concat(ex).filter(Boolean).join(' · ') });
+      }
+    });
+    out.sort(function (u, v) { return u.d < v.d ? -1 : u.d > v.d ? 1 : 0; });
+    return (st._chg[id] = out);
+  }
   function scIdle() { return 'Touch and drag the chart to see each point'; }
   function strengthChart(pts, rel, bands, endLab, tip, alt, o) {
     o = o || {};
@@ -2190,6 +2253,8 @@
         if (bi > 0) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(b0).toFixed(1) + '" y2="' + Y(b0).toFixed(1) + '" class="bandline"/>';
       }
     }
+    var chgs = (o.chg || []).filter(function (c) { return !single && dn(c.d) >= x0 && dn(c.d) <= x1; }), lastLab = -1e9;
+    chgs.forEach(function (c) { var cx = X(c.d), end = cx > W - PR - 60; s += '<line x1="' + cx.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y1="' + (PT - 10) + '" y2="' + (H - PB) + '" class="chgline"/>'; if (Math.abs(cx - lastLab) < 56) return; lastLab = cx; s += '<text x="' + (end ? cx - 5 : cx + 5).toFixed(1) + '" y="' + (H - PB - 6) + '"' + (end ? ' text-anchor="end"' : '') + ' class="ax chglab">' + esc(c.t) + '</text>'; });
     (o.marks || []).forEach(function (mk) { if (mk.v > lo && mk.v < hi) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(mk.v).toFixed(1) + '" y2="' + Y(mk.v).toFixed(1) + '" class="mkline"/><text x="' + (o.left ? W - PR - 4 : 4) + '" y="' + (Y(mk.v) - 5).toFixed(1) + '"' + (o.left ? ' text-anchor="end"' : '') + ' class="ax mklab">' + mk.t + '</text>'; });
     if (o.zero && lo < 0 && hi > 0) s += '<line x1="' + GX + '" x2="' + (W - PR + 6) + '" y1="' + Y(0).toFixed(1) + '" y2="' + Y(0).toFixed(1) + '" class="zline"/><text x="' + (W - PR - 4) + '" y="' + (Y(0) + 15).toFixed(1) + '" text-anchor="end" class="ax">' + o.zero + '</text>';
     if (rel && !bands && lo < 1 && hi > 1) s += '<line x1="0" x2="' + (W - PR + 6) + '" y1="' + Y(1).toFixed(1) + '" y2="' + Y(1).toFixed(1) + '" class="bwline"/><text x="4" y="' + (Y(1) - 5).toFixed(1) + '" class="ax">Your bodyweight</text>';
@@ -2207,7 +2272,7 @@
     SC[id] = { W: W, top: PT - 6, bot: H - PB, pts: pts.map(function (p) { return { x: X(p.d), y: Y(p.v), html: tip(p) }; }) };
     s += '<g class="sc-g" style="display:none;pointer-events:none"><path class="sc-line" d=""/><circle class="sc-dot" r="7"/></g>' +
       '<rect class="sc-hit" x="0" y="0" width="' + W + '" height="' + (H - PB + 6) + '" fill="transparent" style="touch-action:pan-y;cursor:crosshair"/>';
-    return '<div class="readout sc-ro" id="' + id + '-ro">' + scIdle() + '</div>' + s.replace('<svg class="gchart"', '<svg class="gchart" data-sc="' + id + '"') + '</svg>';
+    return '<div class="readout sc-ro' + (chgs.length ? ' two' : '') + '" id="' + id + '-ro">' + scIdle() + '</div>' + s.replace('<svg class="gchart"', '<svg class="gchart" data-sc="' + id + '"') + '</svg>';
   }
   function bindScrubs() {
     document.querySelectorAll('svg[data-sc]').forEach(function (svg) {
@@ -2249,6 +2314,16 @@
   }
   function exMaxSets(st, id) { var n = 0; st.ws.forEach(function (w) { w.entries.forEach(function (e) { if (e.ex === id) n = Math.max(n, e.sets.length); }); }); return n; }
   function exSetLabel(v) { return v === 'best' ? 'Best set' : v === 'all' ? 'All sets' : 'Set ' + v; }
+  function bodyCard(st, id) {
+    var pts = st.bseries[id], best = pts.reduce(function (a, p) { return p.v > a.v ? p : a; }), first = pts[0], ch = best.v - first.v, x = st.EX[id];
+    var CHG = [], prevB; pts.forEach(function (p, i) { var bn = p.s.band || ''; if (i && bn !== prevB) CHG.push({ d: p.d, t: p.s.band ? p.s.band : 'No band' }); prevB = bn; });
+    var setT = function (q) { return (q.band ? esc(q.band) + ' band' : q.w > 0 ? '+' + numFmt(q.w) + ' kg' : 'Bodyweight') + ' × ' + q.r; };
+    return '<section class="card"><div class="mhead"><h2 class="section-title">Estimated strength</h2><span class="hint">' + plural(pts.length, 'session') + '</span></div>' +
+      '<div class="gstat"><div class="gstat-line"><b class="num">≈' + f1(best.v) + '</b><span class="u">kg e1RM</span>' + (pts.length > 1 && ch > 0.05 ? '<span class="up num">↑ ' + f1(ch) + ' kg since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
+      '<p class="hint">Best set ' + setT(best.s) + ' on ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + ': about ' + f1(best.eff) + ' kg of you after the band’s help</p></div>' +
+      strengthChart(pts, false, null, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>e1RM <b class="num">≈' + f1(p.v) + ' kg</b></span><span class="num">' + setT(p.s) + ' · ' + f1(p.bw) + ' kg you' + (p.s.band ? ' − ' + numFmt(Math.round(bandHelp(bandOf(p.s.band)))) + ' kg band' : '') + '</span>'; }, null, { chg: CHG }) +
+      '<p class="hint gnote">Your trend weight that day, plus any added weight, minus the band’s estimated help (the middle of its range in Settings), as a one-rep max. Band help changes with how far it stretches, so treat this as a rough guide. Lines mark a change of band.</p></section>';
+  }
   function strengthCard(st, fixed) {
     var id = fixed && st.series[fixed] ? fixed : fixed ? null : strengthEx(st); if (!id) return '';
     var x = st.EX[id], all = st.series[id], EV = exView(id), sessions = x.hold === 'body' ? [] : exSessions(st, id), multiS = sessions.length > 1, setSel = x.hold === 'body' ? 'best' : EV.set, sessSel = multiS && sessions.indexOf(EV.sess) >= 0 ? EV.sess : 'all', lines = [];
@@ -2256,6 +2331,8 @@
     var pick = x.hold === 'body' ? '' : '<div class="expick"><button type="button" class="pillsel" data-act="exSetPick" data-id="' + esc(id) + '">' + exSetLabel(setSel) + I.down + '</button>' + (multiS ? '<button type="button" class="pillsel" data-act="exSessPick" data-id="' + esc(id) + '">' + (sessSel === 'all' ? 'All sessions' : 'Session ' + esc(sessSel) + ' only') + I.down + '</button>' : '') + '</div>';
     var sessKey = multiS && sessSel === 'all' ? '<div class="legend sesskey">' + sessions.map(function (l, k) { return '<span><i class="k' + k + '"></i>Session ' + esc(l) + '</span>'; }).join('') + '</div>' : '';
     if (!all.length) return '<section class="card"><div class="mhead"><h2 class="section-title">' + (fixed ? 'Estimated max' : esc(x.name)) + '</h2></div>' + pick + '<p class="hint gnote">No ' + exSetLabel(setSel).toLowerCase() + ' to show' + (sessSel !== 'all' ? ' in Session ' + esc(sessSel) : '') + ' yet.</p></section>';
+    var CH = planChanges(st, id).filter(function (c) { return c.lab && (sessSel === 'all' || c.wk === sessSel); }), CHG = CH.map(function (c) { return { d: c.d, t: (multiS && sessSel === 'all' && c.wk ? c.wk + ' · ' : '') + c.lab }; });
+    var chgTip = function (d) { return CH.filter(function (c) { return c.d === d; }).map(function (c) { return '<span class="chgro">' + (multiS && sessSel === 'all' && c.wk ? 'Session ' + esc(c.wk) + ': ' : '') + c.ro + '</span>'; }).join(''); };
     var hasBw = all.filter(function (p) { return p.bw; }).length, canBw = x.hold === 'barbell' && hasBw, canSz = x.hold !== 'body' && hasBw >= 2;
     var bw = canBw && S.ui.strUnit === 'bw', sz = canSz && S.ui.strUnit === 'size';
     var pts = all;
@@ -2274,19 +2351,19 @@
       var base = a0 * 10; // P4P at your first session: the % axis and the P4P axis are the same line
       return h + '<div class="gstat"><div class="gpair"><div><b class="num">' + zl.p4p + '</b><span class="u">P4P</span></div><div><b class="num">' + pctTxt(zl.v) + '</b><span class="u">since ' + fmtShort(b0.d) + '</span></div></div>' +
         '<p class="hint">Plain <b class="num">' + pctTxt(zl.pl) + '</b> · your weight ' + f1(b0.bw) + ' → ' + f1(zl.bw) + ' kg</p></div>' +
-        strengthChart(zp, false, null, function (v) { return pctTxt(v); }, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>P4P <b class="num">' + p.p4p + '</b> · ' + pctTxt(p.v) + '</span><span class="num">Plain ' + pctTxt(p.pl) + '</span>' + setsTip(p.d); },
-          setSel === 'all' ? null : zp.map(function (p) { return { d: p.d, v: p.pl }; }), { lines: lines, ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(base * (1 + v / 100))); } }) +
+        strengthChart(zp, false, null, function (v) { return pctTxt(v); }, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>P4P <b class="num">' + p.p4p + '</b> · ' + pctTxt(p.v) + '</span><span class="num">Plain ' + pctTxt(p.pl) + '</span>' + setsTip(p.d) + chgTip(p.d); },
+          setSel === 'all' ? null : zp.map(function (p) { return { d: p.d, v: p.pl }; }), { lines: lines, ax: function (v) { return (v > 0 ? '+' : '') + numFmt(v) + '%'; }, neg: true, zero: 'Where you started', left: function (v) { return String(Math.round(base * (1 + v / 100))); }, chg: CHG }) +
         sessKey + '<div class="legend"><span><i class="a"></i>' + (setSel === 'all' ? 'Set 1' : 'P4P') + '</span>' + (setSel === 'all' ? '<span><i class="fnt"></i>Later sets</span>' : '<span><i class="dsh"></i>Plain</span>') + '<button type="button" class="linkbtn sizehow" data-act="sizeHow">How is this worked out?</button></div>' +
         '<p class="hint gnote">P4P on the left, change since your first session on the right: the same line in two units. While you gain weight, the solid line rises more slowly than the dashed one: that gap is size, not lost strength.</p></section>';
     }
     var big0 = bigOf(id, x), nowBw = bwNow(), stBands = bw && big0 && stdOn() && nowBw ? stdAt(big0, nowBw).map(function (t, k) { return [t / nowBw, LEVELS[k]]; }) : null;
     if (bw) h += '<div class="gstat"><div class="gstat-line"><b class="num">' + x2(best.v) + '</b><span class="u">bodyweight, e1RM</span>' + (pts.length > 1 && ch > 0.005 ? '<span class="up num">↑ ' + x2(ch) + ' since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
       '<p class="hint">' + f1(best.kg) + ' kg at a bodyweight of ' + f1(best.bw) + ' kg, ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p></div>' +
-      strengthChart(pts, true, stBands, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span><b class="num">' + x2(p.v) + '</b> bodyweight</span><span class="num">' + f1(p.kg) + ' kg at ' + f1(p.bw) + ' kg</span>'; }) + '<p class="hint gnote">Your e1RM divided by your trend weight on the day.' + (stBands ? ' Shaded bands are the coaching-benchmark levels, Beginner to Elite, as multiples of bodyweight. Rules of thumb, not a ranking against other lifters.' : ' While you’re gaining weight on purpose, this can stay flat even as the kilos go up.') + '</p></section>';
+      strengthChart(pts, true, stBands, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span><b class="num">' + x2(p.v) + '</b> bodyweight</span><span class="num">' + f1(p.kg) + ' kg at ' + f1(p.bw) + ' kg</span>' + chgTip(p.d); }, null, { chg: CHG }) + '<p class="hint gnote">Your e1RM divided by your trend weight on the day.' + (stBands ? ' Shaded bands are the coaching-benchmark levels, Beginner to Elite, as multiples of bodyweight. Rules of thumb, not a ranking against other lifters.' : ' While you’re gaining weight on purpose, this can stay flat even as the kilos go up.') + '</p></section>';
     else h += '<div class="gstat"><div class="gstat-line"><b class="num">' + f1(best.v) + '</b><span class="u">kg e1RM' + (x.hold === 'pair' ? ', each' : '') + '</span>' + (pts.length > 1 && ch > 0.05 ? '<span class="up num">↑ ' + f1(ch) + ' kg since ' + fmtShort(first.d) + '</span>' : '') + '</div>' +
       '<p class="hint">' + (setSel === 'best' ? 'Best set ' : 'Best of set ' + (setSel === 'all' ? '1' : setSel) + ': ') + numFmt(best.s.w) + ' kg × ' + best.s.r + ' on ' + fmtDay(best.d, true) + (best.w.label ? ' (' + esc(best.w.label) + ')' : '') + '</p>' +
       '</div>' +
-      strengthChart(pts, false, null, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>e1RM <b class="num">' + f1(p.v) + ' kg' + (x.hold === 'pair' ? ' each' : '') + '</b></span>' + (p.s ? '<span class="num">' + numFmt(p.s.w) + ' kg × ' + p.s.r + '</span>' : '') + setsTip(p.d); }, null, { lines: lines }) + sessKey + (setSel === 'all' ? '<div class="legend"><span><i class="a"></i>Set 1</span><span><i class="fnt"></i>Later sets</span></div>' : '') +
+      strengthChart(pts, false, null, null, function (p) { return '<b>' + fmtDay(p.d, true) + (p.w && p.w.label ? ' · ' + esc(p.w.label) : '') + '</b><span>e1RM <b class="num">' + f1(p.v) + ' kg' + (x.hold === 'pair' ? ' each' : '') + '</b></span>' + (p.s ? '<span class="num">' + numFmt(p.s.w) + ' kg × ' + p.s.r + '</span>' : '') + setsTip(p.d) + chgTip(p.d); }, null, { lines: lines, chg: CHG }) + sessKey + (setSel === 'all' ? '<div class="legend"><span><i class="a"></i>Set 1</span><span><i class="fnt"></i>Later sets</span></div>' : '') +
       '<p class="hint gnote">Estimated one-rep max: what ' + (setSel === 'best' ? 'your best set' : setSel === 'all' ? 'each set' : 'set ' + setSel) + ' says you could lift once.' + (setSel === 'best' && sessSel === 'all' ? ' Filled dots are personal records.' : '') + (sessSel !== 'all' ? ' Session ' + esc(sessSel) + ' only.' : '') + '</p></section>';
     return h;
   }
@@ -3141,6 +3218,23 @@
     var cur = lvCur.i, idx = lvHold != null ? lvHold : S.ui.lvPick != null ? S.ui.lvPick : cur;
     document.documentElement.setAttribute('data-level', LVK[S.gym ? idx : 0]);
   }
+  function bandsGroup() {
+    var L = bandsAll(), raw = S.gymBands || BAND_PRESET;
+    return '<div class="group"><span class="lbl">Assistance bands</span><div class="blist">' + L.map(function (b) { return '<button type="button" class="brow" data-act="bandEdit" data-v="' + raw.indexOf(b) + '">' + bandSw(b) + '<span class="n">' + esc(b.n) + (b.mm ? ' <small class="num">' + b.mm + ' mm</small>' : '') + '</span><span class="num h">' + numFmt(b.lo) + '–' + numFmt(b.hi) + ' kg help</span></button>'; }).join('') + '</div>' +
+      '<div class="blinks"><button type="button" class="linkbtn" data-act="bandEdit">' + I.plus + 'Add a band</button>' + (S.gymBands ? '<button type="button" class="linkbtn" data-act="bandReset">Reset to Jordan bands</button>' : '') + '</div>' +
+      '<p class="hint">Help is from slight stretch to full stretch, from the maker’s chart. Terrapin uses the middle as its estimate, to put your bands in order, suggest the next lighter one and chart pull-ups and dips. Preset: Jordan Power Bands.</p></div>';
+  }
+  function bandSheet(i) {
+    var raw = (S.gymBands || BAND_PRESET).map(function (b) { return Object.assign({}, b); }), b = i == null ? { n: '', lo: '', hi: '', c: BAND_COLS[0] } : raw[i];
+    var cols = BAND_COLS.map(function (c) { return '<button type="button" class="bcol" data-col="' + c + '" aria-pressed="' + (c === b.c) + '" style="background:' + c + '" aria-label="Colour"></button>'; }).join('');
+    var html = '<div class="field"><label class="lab" for="b-n">Name</label><input id="b-n" class="text" type="text" maxlength="20" value="' + esc(b.n) + '" placeholder="e.g. Purple"></div>' +
+      '<div class="field"><span class="lab">Help, kg</span><div class="bhelp"><input id="b-lo" class="text num" inputmode="decimal" value="' + (b.lo === '' ? '' : numFmt(b.lo)) + '" aria-label="Least help"><span>to</span><input id="b-hi" class="text num" inputmode="decimal" value="' + (b.hi === '' ? '' : numFmt(b.hi)) + '" aria-label="Most help"></div><p class="hint">From the maker’s chart: slight stretch to full stretch.</p></div>' +
+      '<div class="field"><span class="lab">Colour</span><div class="bcols">' + cols + '</div></div>';
+    sheet(i == null ? 'Add a band' : 'Edit band', html, { ok: 'Save', alt: i == null ? null : 'Delete band', onAlt: function () { raw.splice(i, 1); S.gymBands = raw; save(); render(); },
+      check: function (bk) { var n = bk.querySelector('#b-n').value.trim(), lo = +bk.querySelector('#b-lo').value, hi = +bk.querySelector('#b-hi').value; if (!n || !(lo >= 0) || !(hi > 0) || hi < lo) { toast('Add a name and the help range', 'err'); return false; } return true; },
+      onOk: function (bk) { var nb = { n: bk.querySelector('#b-n').value.trim(), lo: +bk.querySelector('#b-lo').value, hi: +bk.querySelector('#b-hi').value, c: (bk.querySelector('.bcol[aria-pressed="true"]') || {}).dataset ? bk.querySelector('.bcol[aria-pressed="true"]').dataset.col : b.c }; if (b.mm) nb.mm = b.mm; if (i == null) raw.push(nb); else raw[i] = nb; S.gymBands = raw; save(); render(); } });
+    var sh = document.querySelector('.sheet-back:last-of-type'); if (sh) sh.addEventListener('click', function (e) { var c = e.target.closest('.bcol'); if (!c) return; sh.querySelectorAll('.bcol').forEach(function (z) { z.setAttribute('aria-pressed', String(z === c)); }); });
+  }
   function levelPicker() {
     var cur = lvCur.i, pick = S.ui.lvPick, auto = pick == null;
     var sw = LVK.map(function (k, i) {
@@ -3604,15 +3698,16 @@
     var inS = pws.filter(function (pw) { return (pw.slots || []).some(function (sl) { return sl.ex === id; }); }).map(function (pw) { return pw.id; });
     var h = '<header class="head"><button type="button" class="iconbtn" data-act="closeSess" aria-label="Back">' + I.back + '</button><div class="head-titles grow"><span class="eyebrow">' + (inS.length ? 'In session' + (inS.length > 1 ? 's ' : ' ') + inS.join(' and ') : 'Exercise') + '</span><h1 class="brand">' + esc(x.name) + '</h1></div></header>';
     if (st.series[id]) h += strengthCard(st, id);
+    else if (st.bseries[id] && st.bseries[id].length) h += bodyCard(st, id);
     else if (st.rec[id]) { var r = st.rec[id]; h += '<section class="card"><div class="gstat"><div class="gstat-line"><b class="num">' + r.s.r + '</b><span class="u">reps, best set</span></div><p class="hint">' + setText(x, r.s) + ' on ' + fmtDay(r.w.date, true) + (r.w.label ? ' (' + esc(r.w.label) + ')' : '') + '</p></div></section>'; }
     h += exVolCard(st, id);
     if (b && stdOn()) h += levelCard(st, b);
-    var rows = '';
+    var rows = '', PC = planChanges(st, id);
     ws.forEach(function (w) {
       w.entries.forEach(function (e, ei) {
         if (e.ex !== id || !e.sets.length) return;
         var prs = st.pr[w.id] || {}, n = e.sets.filter(function (q, i) { return prs[ei + '-' + i]; }).length;
-        rows += '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span><span class="mid"><b>' + fmtDay(w.date, true) + (n ? '<span class="prtag">PR</span>' : '') + '</b><span class="num">' + setsBrief(x, e) + '</span></span><span class="rt">' + I.fwd + '</span></button>';
+        rows += '<button type="button" class="sess" data-act="openSess" data-id="' + esc(w.id) + '"><span class="badge">' + esc(w.label || w.workout || '•') + '</span><span class="mid"><b>' + fmtDay(w.date, true) + (n ? '<span class="prtag">PR</span>' : '') + '</b><span class="num">' + setsBrief(x, e) + '</span>' + PC.filter(function (c) { return c.wid === w.id && c.slot === (e.slot || '-'); }).map(function (c) { return '<span class="chgrow">' + c.row + '</span>'; }).join('') + '</span><span class="rt">' + I.fwd + '</span></button>';
       });
     });
     h += '<h2 class="gsec">Every session <span class="hint">newest first</span></h2><section class="card">' + rows + '</section>';
@@ -3799,7 +3894,11 @@
   function suggestSet(sl, x, l, i) {
     if (!l) return null;
     var lo = sl ? sl.lo : 8, hi = sl ? sl.hi : 12, nth = 'set ' + (i + 1);
-    if (x.hold === 'body') return { w: l.w, r: l.r + 1, band: l.band, up: false, why: '<b>' + l.r + ' reps</b> on ' + nth + ' last time, so aim for <b>' + (l.r + 1) + '</b>.' };
+    if (x.hold === 'body') {
+      var rg = setRange(sl, i), lb = bandOf(l.band);
+      if (lb && l.r >= rg.hi) { var nb = lighterBand(lb); return { w: l.w, r: rg.lo, band: nb ? nb.n : null, up: false, why: '<b>' + l.r + ' reps</b> with the ' + bandName(lb.n) + ' on ' + nth + ' last time, the top of ' + rg.lo + '–' + rg.hi + '. Try the <b>' + bandName(nb && nb.n) + '</b>' + (nb ? ' (about ' + numFmt(Math.round(bandHelp(lb) - bandHelp(nb))) + ' kg less help)' : '') + '. Expect fewer reps: that’s still progress.' }; }
+      return { w: l.w, r: l.r + 1, band: l.band, up: false, why: '<b>' + l.r + ' reps</b> on ' + nth + (l.band ? ' with the ' + bandName(l.band) : '') + ' last time, so aim for <b>' + (l.r + 1) + '</b>.' };
+    }
     if (wantsUp(l, sl, x)) {
       var nw = Math.round((l.w + slotStep(sl, x)) * 100) / 100, est = e1(l.w, l.r), rr = est ? (beatReps(est, nw) || hi) : lo, beat = Math.max(lo, Math.min(hi, rr));
       return { w: nw, r: beat, up: true, why: (l.up ? 'You marked ' + nth + ' to <b>move up</b>' : 'You hit <b>' + l.r + ' reps</b> on ' + nth + ', the top of ' + lo + '–' + hi) + ' last time, so try <b>' + numFmt(nw) + ' kg</b>. <b>' + beat + ' reps</b> beats last time.' };
@@ -3825,6 +3924,7 @@
     var en = a.entries[ei], x = exMap()[en.ex], i = en.sets.length, l = en.lt ? en.lt.e.sets[i] : null, nth = 'set ' + (i + 1) + ' last time';
     if (!l) return '';
     var v = setVs(x, d, l);
+    if (x.hold === 'body' && ((d.band || '') !== (l.band || '') || (+d.w || 0) !== (l.w || 0))) { var bwn = bwNow(), ea = effE1({ w: +d.w, r: +d.r, band: d.band }, bwn), eb = effE1(l, bwn); if (ea != null && eb != null) { var dq = '≈' + f1(Math.abs(ea - eb)) + ' kg'; return v === 'up' ? '<span class="up">Beats ' + nth + ' by ' + dq + ', band help taken off</span>' : v === 'dn' ? '<span class="dn">' + dq + ' short of ' + nth + ', band help taken off</span>' : '<span class="lv">About level with ' + nth + '</span>'; } }
     if (x.hold === 'body') { var dr = Math.abs(+d.r - l.r); return v === 'up' ? '<span class="up">Beats ' + nth + ' by ' + plural(dr, 'rep') + '</span>' : v === 'dn' ? '<span class="dn">' + plural(dr, 'rep') + ' short of ' + nth + '</span>' : '<span class="lv">Level with ' + nth + '</span>'; }
     var e = e1(+d.w, +d.r), el = e1(l.w, l.r);
     if (e == null) return +d.r > 15 ? 'No e1RM above 15 reps' : '';
@@ -3836,8 +3936,15 @@
     return '<div class="inputs' + (compact ? ' compact' : '') + '"><label class="stepper"><span class="lab">' + (x.hold === 'body' ? 'Added weight' : 'Weight') + ', kg</span><span class="box"><button type="button" data-act="bump" data-k="w" data-v="-' + step + '" aria-label="Less weight">−</button>' +
       '<input class="val num" inputmode="decimal" data-draft="w" value="' + numFmt(d.w || 0) + '" aria-label="Weight in kg"><button type="button" data-act="bump" data-k="w" data-v="' + step + '" aria-label="More weight">+</button></span></label>' +
       '<label class="stepper"><span class="lab">Reps' + (x.perSide ? ' each side' : '') + ' · aim ' + repsText(setSd(sd, en.sets.length)) + '</span><span class="box"><button type="button" data-act="bump" data-k="r" data-v="-1" aria-label="Fewer reps">−</button><input class="val num" inputmode="numeric" data-draft="r" value="' + (d.r || 0) + '" aria-label="Reps"><button type="button" data-act="bump" data-k="r" data-v="1" aria-label="More reps">+</button></span></label></div>' +
+      (x.hold === 'body' && (fullBw(en.ex, x) || d.band || (en.lt && en.lt.e.sets.some(function (q) { return q.band; }))) ? bandChips(en, d) : '') + // bands where they help: pull-ups, dips, or wherever you've used one
       '<p class="livee1" data-live>' + liveLine(a, ei, d) + '</p>' +
       (x.hold === 'body' ? '' : '<button type="button" class="upt' + (d.up ? ' on' : '') + '" role="switch" aria-checked="' + !!d.up + '" data-act="toggleUp"><span class="sw" aria-hidden="true"></span><span>↑ Move up next time</span><span class="hint">' + (d.upSet ? 'your choice' : d.up ? d.upWhy || 'top of the range' : '') + '</span></button>');
+  }
+  function bandChips(en, d) {
+    var L = bandsAll(), cur = d.band ? (bandOf(d.band) || { n: d.band }) : null, l = en.lt ? en.lt.e.sets[en.sets.length] : null;
+    var chip = function (b) { var on = b ? !!cur && cur.n === b.n : !cur; return '<button type="button" class="bchip" data-act="pickBand" data-v="' + (b ? esc(b.n) : '') + '" aria-pressed="' + on + '">' + bandSw(b) + '<span>' + (b ? esc(b.n) : 'No band') + '<small class="num">' + (b ? '≈' + numFmt(Math.round(bandHelp(b))) + ' kg' : 'no help') + '</small></span></button>'; };
+    var lastTxt = l ? ((l.band || '') === (d.band || '') ? 'Same as this set last time' : 'Last time: ' + bandName(l.band)) : '';
+    return '<div class="bandrow"><div class="bhead"><span class="lab">Band</span><span class="hint">More help → less</span></div><div class="bchips">' + L.map(chip).join('') + chip(null) + '</div>' + (lastTxt ? '<p class="hint bnote">' + lastTxt + '</p>' : '') + '</div>';
   }
   function startSession(letter) {
     var T = training(), pw = planW(letter), L = sessionLabel(letter), now = Date.now();
@@ -3907,7 +4014,7 @@
   }
   function asWorkout(a, endMs) { // the session in progress, as a finished workout
     var w = { id: a.id, date: a.date, plan: a.plan || undefined, workout: a.workout, n: a.n, label: a.label, source: 'Terrapin', start: a.start, end: new Date(endMs || Date.now()).toISOString(), entries: [] };
-    a.entries.forEach(function (en) { if (!en.sets.length) return; var e = { ex: en.ex, slot: en.slot, sets: en.sets.map(function (s) { var o = { w: s.w, r: s.r, at: s.at }; ['band', 'note', 'rest', 'restSkipped', 'setTime', 'up'].forEach(function (k) { if (s[k] != null && s[k] !== '') o[k] = s[k]; }); return o; }) }; if (perSet(en.slotDef)) e.reps = en.slotDef.reps; if (en.lt && en.lt.bar) e.bar = en.lt.bar; if (!en.slot && en.slotDef) e.def = en.slotDef; if (en.swapped) e.swapped = en.swapped; w.entries.push(e); });
+    a.entries.forEach(function (en) { if (!en.sets.length) return; var e = { ex: en.ex, slot: en.slot, sets: en.sets.map(function (s) { var o = { w: s.w, r: s.r, at: s.at }; ['band', 'note', 'rest', 'restSkipped', 'setTime', 'up'].forEach(function (k) { if (s[k] != null && s[k] !== '') o[k] = s[k]; }); return o; }) }; if (perSet(en.slotDef)) e.reps = en.slotDef.reps; if (en.slotDef) e.rx = rxOf(en.slotDef); if (en.lt && en.lt.bar) e.bar = en.lt.bar; if (!en.slot && en.slotDef) e.def = en.slotDef; if (en.swapped) e.swapped = en.swapped; w.entries.push(e); });
     if (a.note) w.note = a.note;
     return w;
   }
@@ -4163,7 +4270,10 @@
   function setText(x, s) { return x.hold === 'body' ? (s.w > 0 ? '+' + numFmt(s.w) + ' kg' : s.band ? esc(s.band) + ' band' : 'Bodyweight') + ' × ' + s.r : numFmt(s.w) + ' kg × ' + s.r; }
   function setVs(x, s, l) { // 'up' | 'dn' | 'lv' | '' (nothing to compare with)
     if (!l || !s) return '';
-    if (x.hold === 'body') return +s.r > l.r ? 'up' : +s.r < l.r ? 'dn' : 'lv';
+    if (x.hold === 'body') {
+      if ((s.band || '') !== (l.band || '') || (+s.w || 0) !== (l.w || 0)) { var bw = bwNow(), a1 = effE1({ w: +s.w, r: +s.r, band: s.band }, bw), b1 = effE1(l, bw); if (a1 != null && b1 != null) return a1 > b1 + 0.05 ? 'up' : a1 < b1 - 0.05 ? 'dn' : 'lv'; }
+      return +s.r > l.r ? 'up' : +s.r < l.r ? 'dn' : 'lv';
+    }
     var es = e1(+s.w, +s.r), el = e1(l.w, l.r); if (es == null || el == null) return +s.w > l.w || (+s.w === l.w && +s.r > l.r) ? 'up' : +s.w === l.w && +s.r === l.r ? 'lv' : 'dn';
     return es - el > 0.05 ? 'up' : el - es > 0.05 ? 'dn' : 'lv';
   }
@@ -4204,7 +4314,6 @@
       return h;
     }
     h += setControls(a, a.cur, d, false);
-    if (d.band) h += '<p class="hint">' + esc(d.band) + ' band, as last time</p>';
     h += a.noteOpen ? '<textarea class="setnote" data-draft="note" rows="2" placeholder="How did that set feel?">' + esc(d.note || '') + '</textarea>' : '<button type="button" class="notein" data-act="noteOpen">+ Add a note</button>';
     h += '<button type="button" class="btn logbtn" data-act="logSet">Log ' + (n >= planned ? 'extra ' : '') + 'set ' + (n + 1) + '</button>' +
       '<div class="exalt">' + (n === 0 ? '<button type="button" class="linkbtn" data-act="liveSwap">Swap exercise</button>' : '') + '<button type="button" class="linkbtn" data-act="liveAdd">' + I.plus + 'Add an exercise</button></div></section>';
@@ -4709,6 +4818,7 @@
     }, 350);
   }
   function render() {
+    migrateBandNotes();
     applyLevel();
     if (screen === 'setup') app.innerHTML = viewSetup();
     else if (screen === 'prompt') app.innerHTML = viewPrompt();
@@ -5087,6 +5197,9 @@
     },
     closeSess: function () { sessHL = null; var id = gymOpen, back = gymStack.pop() || { open: null, y: 0 }; gymOpen = back.open; render(); window.scrollTo(0, back.y); var b = document.querySelector(id && id.indexOf('ex:') === 0 ? '[data-act=openEx][data-id="' + id.slice(3) + '"]' : id && id.indexOf('ach:') === 0 ? '[data-act=openAch][data-v="' + id.slice(4).replace(/"/g, '\\"') + '"]' : '[data-act=openSess][data-id="' + id + '"]'); if (b) b.focus({ preventScroll: true }); },
     section: function (el) { gymOpen = null; gymStack = []; S.ui.section = el.dataset.v; save(); render(); window.scrollTo(0, 0); var b = document.querySelector('.head-btns [data-act=section]'); if (b) b.focus({ preventScroll: true }); },
+    pickBand: function (el) { var a = training().active; if (!a) return; a.draft = a.draft || draftFor(a, a.cur); a.draft.band = el.dataset.v || null; render(); },
+    bandEdit: function (el) { bandSheet(el.dataset.v == null ? null : +el.dataset.v); },
+    bandReset: function () { S.gymBands = null; save(); render(); toast('Bands reset to Jordan Power Bands'); },
     lvPick: function (el) { S.ui.lvPick = +el.dataset.v; save(); render(); },
     lvAuto: function (el) { S.ui.lvPick = el.dataset.v === '1' ? null : lvCur.i; save(); render(); },
     gym: function (el) { S.gym = el.dataset.v === '1'; if (!S.gym) S.ui.section = 'weight'; save(); render(); },
